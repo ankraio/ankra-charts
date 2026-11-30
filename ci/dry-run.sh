@@ -189,7 +189,8 @@ else
     --set secrets.existingSecret=claude-credentials > /dev/null
   helm install claude-wrapper-ingress claude-code-openai-wrapper --namespace claude-ci --dry-run=server \
     --set secrets.existingSecret=claude-credentials \
-    --set ingress.enabled=true --set ingress.className=nginx > /dev/null
+    --set ingress.enabled=true --set ingress.className=nginx \
+    --set 'ingress.tls[0].secretName=claude-wrapper-tls' --set 'ingress.tls[0].hosts[0]=claude-wrapper.local' > /dev/null
   helm install claude-wrapper-bedrock claude-code-openai-wrapper --namespace claude-ci --dry-run=server \
     --values claude-code-openai-wrapper/values-examples/bedrock.yaml > /dev/null
 
