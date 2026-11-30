@@ -9,7 +9,7 @@ security contexts, no ServiceAccount tokens, NetworkPolicies and every image
 pinned by digest.
 
 > Upgrading from 1.x? Read the
-> [2.0.0 upgrade notes](CHANGELOG.md#upgrading-from-1x) first: the server
+> [2.0.0 upgrade notes](https://github.com/ankraio/ankra-charts/blob/main/psono/CHANGELOG.md#upgrading-from-1x) first: the server
 > moves two majors (5.0.0 to 7.5.12) and migrates your database on start, so
 > take a database backup before you upgrade.
 
