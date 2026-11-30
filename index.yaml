@@ -2461,6 +2461,74 @@ entries:
   - annotations:
       artifacthub.io/category: security
       artifacthub.io/changes: |
+        - kind: security
+          description: "Upstream 1.40.2 -> 1.84.0 (digest-pinned): JWT_SECRET must be at least 32 characters and not a placeholder, one session per account, the publicly documented demo passwords are refused once an instance is switched to production, DB_SSL=true now verifies the database certificate on postgres too."
+        - kind: security
+          description: "An Ingress without ingress.tls is refused unless hardening.allowIngressWithoutTls=true: a fresh installation answers to the public demo password admin/adminpass, and upstream has no setting to seed another one."
+        - kind: changed
+          description: "NOTES list every seeded demo account (admin, alice, bob, carla, dana) and how to switch the instance to production; TRUST_PROXY defaults to 1 when ingress.enabled=true, so the session cookie is marked Secure behind a TLS Ingress."
+        - kind: added
+          description: "storage.database.sslCaFile (DB_SSL_CA) and storage.database.sslRejectUnauthorized (DB_SSL_REJECT_UNAUTHORIZED) for database TLS; an inline secrets.JWT_SECRET shorter than 32 characters is refused at render time."
+        - kind: fixed
+          description: "The demo bundles are copied into an empty data volume as upstream's entrypoint does, so the first-login demo-language dialog works."
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: isms-builder
+          image: ghcr.io/coolstartnow/isms-builder:1.84.0@sha256:fc29fb07184eb63f1c4b9ba7775d285218a5a22520ac7f54f0758a5e746ba41f
+      artifacthub.io/license: AGPL-3.0-only
+      artifacthub.io/links: |
+        - name: Source
+          url: https://github.com/ankraio/ankra-charts/tree/main/isms-builder
+        - name: Helm repo (helm repo add)
+          url: https://ankraio.github.io/ankra-charts
+        - name: Chart (OCI)
+          url: oci://ghcr.io/ankraio/ankra-charts/isms-builder
+        - name: Upstream project
+          url: https://github.com/coolstartnow/isms-builder
+      artifacthub.io/maintainers: |
+        - name: Ankra AB
+          email: admin@ankra.io
+      artifacthub.io/operator: "false"
+      artifacthub.io/prerelease: "false"
+      artifacthub.io/signKey: |
+        fingerprint: keyless
+        url: https://github.com/ankraio/ankra-charts#verifying-a-published-chart
+      category: Security
+      licenses: AGPL-3.0-only
+    apiVersion: v2
+    appVersion: 1.84.0
+    created: "2026-11-30T14:36:45.637372592Z"
+    description: ISMS Builder on Kubernetes - the open-source ISO 27001 / NIS2 ISMS
+      template builder, digest-pinned, non-root, persistent, network-restricted by
+      default, with managed-secret guardrails.
+    digest: 24d1359c5550585f6a5923df6ffafa4ee01e5af44bae46af9c4131ab54266eb5
+    home: https://github.com/ankraio/ankra-charts/tree/main/isms-builder
+    icon: https://ankra.io/images/apple-touch-icon.png
+    keywords:
+    - isms
+    - iso27001
+    - nis2
+    - compliance
+    - security
+    - grc
+    - templates
+    - hardened
+    kubeVersion: '>=1.27.0-0'
+    maintainers:
+    - email: admin@ankra.io
+      name: Ankra AB
+      url: https://ankra.io
+    name: isms-builder
+    sources:
+    - https://github.com/ankraio/ankra-charts/tree/main/isms-builder
+    - https://github.com/coolstartnow/isms-builder
+    type: application
+    urls:
+    - https://ankraio.github.io/ankra-charts/isms-builder-0.2.0.tgz
+    version: 0.2.0
+  - annotations:
+      artifacthub.io/category: security
+      artifacthub.io/changes: |
         - kind: added
           description: "Initial chart: upstream publishes a container image but no Helm chart, so this one wraps it - digest-pinned image, restricted-PodSecurity defaults (the image's fixed isms user, root entrypoint bypassed), a PersistentVolumeClaim for /app/data, JWT_SECRET through a managed Secret or ExternalSecret, json/sqlite/postgres/mariadb storage backends, and a same-namespace-only NetworkPolicy."
       artifacthub.io/containsSecurityUpdates: "false"
@@ -3851,4 +3919,4 @@ entries:
     urls:
     - https://ankraio.github.io/ankra-charts/upcloud-csi-0.3.0.tgz
     version: 0.3.0
-generated: "2026-11-30T14:11:17.674162066Z"
+generated: "2026-11-30T14:36:45.636352248Z"
