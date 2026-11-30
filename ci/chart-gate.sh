@@ -282,6 +282,7 @@ case "${group}" in
     chart=gateway-api-crds
     section "helm lint --strict ${chart}"
     helm lint --strict "${chart}"
+    unittest_if_present "${chart}"
 
     section "the vendored files match the upstream tag appVersion names"
     tag="$(grep -E '^appVersion:' "${chart}/Chart.yaml" | awk '{print $2}' | tr -d '"')"
@@ -296,15 +297,19 @@ case "${group}" in
     section "every CRD carries the bundle version the chart names, and is kept on uninstall"
     helm template "${chart}" "${chart}" --kube-version 1.31.0 > "${rendered}/${chart}.yaml"
     yq -o=json -I=0 '.' "${rendered}/${chart}.yaml" > "${rendered}/${chart}.jsonl"
-    python3 - "${tag}" "${rendered}/${chart}.jsonl" << 'CHECK'
+    crd_files="$(find "${chart}/templates" -name 'gateway.networking.k8s.io_*.yaml' ! -name '*vap*' | wc -l | tr -d ' ')"
+    python3 - "${tag}" "${rendered}/${chart}.jsonl" "${crd_files}" << 'CHECK'
 import json
 import sys
 
-tag, path = sys.argv[1], sys.argv[2]
+tag, path, expected = sys.argv[1], sys.argv[2], int(sys.argv[3])
 objects = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip() not in ("", "null")]
 crds = [item for item in objects if item["kind"] == "CustomResourceDefinition"]
-if len(crds) != 8:
-    raise SystemExit(f"expected 8 CRDs, rendered {len(crds)}")
+# One CRD per vendored CRD file; the count follows the upstream release.
+if expected == 0 or len(crds) != expected:
+    raise SystemExit(f"expected {expected} CRDs (one per vendored CRD file), rendered {len(crds)}")
+if not any(item["kind"] == "ValidatingAdmissionPolicy" for item in objects):
+    raise SystemExit("the safe-upgrades ValidatingAdmissionPolicy is missing")
 for item in objects:
     annotations = item["metadata"].get("annotations") or {}
     if annotations.get("helm.sh/resource-policy") != "keep":
