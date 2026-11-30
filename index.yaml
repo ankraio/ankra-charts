@@ -38,10 +38,10 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.1.1
-    created: "2026-11-30T11:21:18.101738351Z"
+    created: "2026-11-30T11:21:59.606393713Z"
     description: Kubernetes cloud controller manager for Ankra Cloud (node initialisation
       and Services of type LoadBalancer).
-    digest: 5398b5f1236ef913a8fcb7dc7d324c8b32c9183f3b9e9bd9500d034957067b40
+    digest: 0c22420a13fd37b61100bed52f3869d6327fc60c4e98026819dcc85065e43200
     home: https://github.com/ankraio/ankra-cloud-ccm
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -95,7 +95,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.1.0
-    created: "2026-11-30T11:21:18.101334243Z"
+    created: "2026-11-30T11:21:59.606026595Z"
     description: Kubernetes cloud controller manager for Ankra Cloud (node initialisation
       and Services of type LoadBalancer).
     digest: 676951fc47147c87e9864572ec56aaeabfd88f07d0e916cd27e23a21fc85abf5
@@ -157,10 +157,10 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.1.0
-    created: "2026-11-30T11:21:18.102559435Z"
+    created: "2026-11-30T11:21:59.607093356Z"
     description: COSI driver cosi.ankra.cloud for Ankra Cloud object storage (S3 buckets
       from BucketClaims, keys from BucketAccesses).
-    digest: 1c686661bdc75fd890a02cf73c93c2df14d2d48585ab54ed71cb0f803bfc353a
+    digest: 2a7a7559074c50b37589a2e1fd6d441bc7f2255252e6dc1859cc9230dacfd3ce
     home: https://github.com/ankraio/ankra-cloud-csi
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -213,7 +213,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.1.0
-    created: "2026-11-30T11:21:18.102130978Z"
+    created: "2026-11-30T11:21:59.606715402Z"
     description: COSI driver cosi.ankra.cloud for Ankra Cloud object storage (S3 buckets
       from BucketClaims, keys from BucketAccesses).
     digest: 2392e844509fdac82a8e38536776df39f1d0b12770f68327dca6b1c31b860a0c
@@ -282,10 +282,10 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.3.4
-    created: "2026-11-30T11:21:18.107924454Z"
+    created: "2026-11-30T11:21:59.611670384Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
-    digest: 5604cd6a124ba89911de653342647461aa33dc22b303b8c4ef723c29d7963d5f
+    digest: c8d29b7fe0f3a2b89008b9324a65922786ae76b45cca9933560bcf5d3e353f00
     home: https://github.com/ankraio/ankra-cloud-csi
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -359,7 +359,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.3.3
-    created: "2026-11-30T11:21:18.107383144Z"
+    created: "2026-11-30T11:21:59.611235586Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
     digest: 0aea035a99618412475788c15df585d7c275b5d40502308bd9dbebbb4dcb6bcf
@@ -434,7 +434,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.3.2
-    created: "2026-11-30T11:21:18.106820389Z"
+    created: "2026-11-30T11:21:59.610763311Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
     digest: f8521d713f49ea739feb06badb71bf0ed920b47b5837cafa9f69c88bc8826fff
@@ -503,7 +503,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.3.1
-    created: "2026-11-30T11:21:18.106272228Z"
+    created: "2026-11-30T11:21:59.610331677Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
     digest: b9569ec659d19e2a008398aae666c1285cb964237f592ab096a51731135bf8a2
@@ -576,7 +576,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.3.0
-    created: "2026-11-30T11:21:18.105726812Z"
+    created: "2026-11-30T11:21:59.609859854Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
     digest: 1b5c0ab3f46a6daac6de5c65ee7a9c9c18da85061860872a5f48a3b8aa5b68ed
@@ -645,7 +645,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.2.3
-    created: "2026-11-30T11:21:18.105130282Z"
+    created: "2026-11-30T11:21:59.609343133Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
     digest: bcac9cb23d17841b0307d747ba0ae14e831c08ef600023062d685dc4d27ca27a
@@ -714,7 +714,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.2.1
-    created: "2026-11-30T11:21:18.104097406Z"
+    created: "2026-11-30T11:21:59.608827133Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
     digest: 90bc5bd71e3b3ffe9cb0ccdc066afd3c99ff51d02402df59d4d85dbf51c729b0
@@ -787,7 +787,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.2.0
-    created: "2026-11-30T11:21:18.103459342Z"
+    created: "2026-11-30T11:21:59.607956704Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
     digest: 442a2fe87423cccf9d06e31e65cd5a3aa22a60e42eac5c1ca1a5fd5cc2dd3e22
@@ -858,7 +858,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.1.0
-    created: "2026-11-30T11:21:18.102993928Z"
+    created: "2026-11-30T11:21:59.607547964Z"
     description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic
       volumes per tier, snapshots, clones, online expansion).
     digest: 0398149ae1e8fc9c1ecdb2bfc54ad9fcb74e1d023cbe752a49eb4822176018c7
@@ -922,11 +922,11 @@ entries:
       licenses: MIT
     apiVersion: v2
     appVersion: v2.3.0
-    created: "2026-11-30T11:21:18.111330006Z"
+    created: "2026-11-30T11:21:59.614277552Z"
     description: OpenAI API-compatible wrapper for Claude Code on Kubernetes - digest-pinned,
       non-root, egress-restricted by default, with managed-secret and supply-chain
       guardrails.
-    digest: e6054e6c81de47bf2cb15d0ede4691cb126d6418ad2e368cdbfee55e84823118
+    digest: f03f1c87b16a63f63a47f5afad80e2f021911adb1f313e9b59952690cc998161
     home: https://github.com/ankraio/ankra-charts/tree/main/claude-code-openai-wrapper
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -983,7 +983,7 @@ entries:
       licenses: MIT
     apiVersion: v2
     appVersion: v2.3.0
-    created: "2026-11-30T11:21:18.110066634Z"
+    created: "2026-11-30T11:21:59.613509917Z"
     description: OpenAI API-compatible wrapper for Claude Code on Kubernetes - digest-pinned,
       non-root, egress-restricted by default, with managed-secret and supply-chain
       guardrails.
@@ -1044,7 +1044,7 @@ entries:
       licenses: MIT
     apiVersion: v2
     appVersion: v2.3.0
-    created: "2026-11-30T11:21:18.108731754Z"
+    created: "2026-11-30T11:21:59.612346783Z"
     description: OpenAI API-compatible wrapper for Claude Code on Kubernetes - digest-pinned,
       non-root, egress-restricted by default, with managed-secret and supply-chain
       guardrails.
@@ -1137,12 +1137,12 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: 0.14.0
-    created: "2026-11-30T11:21:18.113377319Z"
+    created: "2026-11-30T11:21:59.615909887Z"
     description: 'Helm chart for the community Cloudflare Operator (adyanth/cloudflare-operator)
       that reconciles Tunnel, ClusterTunnel, AccessTunnel and TunnelBinding CRDs against
       Cloudflare Zero Trust / Cloudflare Tunnel. Optionally renders a ClusterOriginIssuer
       for use with the cert-manager origin-ca-issuer. '
-    digest: 3a8d5ae4e42213d107edd5ae970aa43c9795bb1aa3003095de7b79dfa87c1797
+    digest: 80acf44368f4f43103f8c4ea783a5bfc876ca49f120eedd081d45a6317ff4f47
     home: https://github.com/ankraio/ankra-charts/tree/main/cloudflare-operator
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -1228,7 +1228,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: 0.13.1
-    created: "2026-11-30T11:21:18.112358564Z"
+    created: "2026-11-30T11:21:59.615075783Z"
     description: 'Helm chart for the community Cloudflare Operator (adyanth/cloudflare-operator)
       that reconciles Tunnel, ClusterTunnel, AccessTunnel and TunnelBinding CRDs against
       Cloudflare Zero Trust / Cloudflare Tunnel. Optionally renders a ClusterOriginIssuer
@@ -1290,11 +1290,11 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.1.69
-    created: "2026-11-30T11:21:18.11546813Z"
+    created: "2026-11-30T11:21:59.617673608Z"
     description: DigitalOcean Cloud Controller Manager for Kubernetes - chart-ified
       from the upstream release manifests, with LoadBalancer provisioning, node lifecycle
       management, and uninitialized-taint clearing.
-    digest: 73827c1326e12db5771dc6df85887e7f85f4cc14fb10dad5e50d09eaf555c4ae
+    digest: 1e6802ab13875fa00c3b74fc4b56c34dd356ead1631ee2f965760dceabe6d024
     home: https://github.com/ankraio/ankra-charts/tree/main/digitalocean-ccm
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -1349,7 +1349,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.1.68
-    created: "2026-11-30T11:21:18.114396188Z"
+    created: "2026-11-30T11:21:59.616948016Z"
     description: DigitalOcean Cloud Controller Manager for Kubernetes - chart-ified
       from the upstream release manifests, with LoadBalancer provisioning, node lifecycle
       management, and uninitialized-taint clearing.
@@ -1406,7 +1406,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v0.1.67
-    created: "2026-11-30T11:21:18.113872534Z"
+    created: "2026-11-30T11:21:59.616340199Z"
     description: DigitalOcean Cloud Controller Manager for Kubernetes - chart-ified
       from the upstream release manifests, with LoadBalancer provisioning, node lifecycle
       management, and uninitialized-taint clearing.
@@ -1495,11 +1495,11 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v4.18.0
-    created: "2026-11-30T11:21:18.118132516Z"
+    created: "2026-11-30T11:21:59.619649365Z"
     description: DigitalOcean CSI block-storage driver - controller StatefulSet, node
       DaemonSet, snapshot controller, snapshot CRDs, and the do-block-storage StorageClasses,
       chart-ified from the upstream release manifests.
-    digest: 293a5ac0804f9e5c9f4067dce5075bde6c16d90787c4f495928fef72068fc674
+    digest: 384d13db35d40604f55e6765db092139707e473bbf2c4ca00544f181b7d13949
     home: https://github.com/ankraio/ankra-charts/tree/main/digitalocean-csi
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -1583,7 +1583,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v4.17.0
-    created: "2026-11-30T11:21:18.116868335Z"
+    created: "2026-11-30T11:21:59.618621412Z"
     description: DigitalOcean CSI block-storage driver - controller StatefulSet, node
       DaemonSet, snapshot controller, snapshot CRDs, and the do-block-storage StorageClasses,
       chart-ified from the upstream release manifests.
@@ -1636,11 +1636,11 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.5.1
-    created: "2026-11-30T11:21:18.122089415Z"
+    created: "2026-11-30T11:21:59.622836765Z"
     description: Kubernetes Gateway API CRDs (standard channel) as a small Helm chart,
       vendored unchanged from the upstream release. Kept on uninstall, so removing
       the release never deletes a route.
-    digest: 62d3491776ae2ac17c9c87a971649f995e8f10e32123964b9ba47cbf18836bfd
+    digest: 145683a2ad08c4ea56c3aebd84f6a8a1f06b858ff4f66f727f77133c9362b52f
     home: https://github.com/ankraio/ankra-charts/tree/main/gateway-api-crds
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -1662,6 +1662,77 @@ entries:
     - https://ankraio.github.io/ankra-charts/gateway-api-crds-1.5.1.tgz
     version: 1.5.1
   hermes-agent:
+  - annotations:
+      artifacthub.io/category: ai-machine-learning
+      artifacthub.io/changes: |
+        - kind: changed
+          description: "Hermes v0.23.5 (from v2026.8.27), pinned by multi-arch index digest. The bundled Chromium gets --no-sandbox via config.values.browser.chromium_args, boot-time plugin installs stay off (HERMES_DISABLE_LAZY_INSTALLS=1 unless lazyInstalls.enabled or camofox.enabled), the CDP sidecar is wired with BROWSER_CDP_URL, and the removed security.tirith_* keys are gone."
+        - kind: fixed
+          description: "mcp.servers is merged into config.yaml as mcp_servers, the only place Hermes reads MCP servers; the mcp.json that 0.3.x wrote was never read."
+        - kind: security
+          description: "config.yaml and SOUL.md (config.raw, MCP headers and env) ship in a Secret instead of a ConfigMap; bootstrap.existingSecret supplies them from a Secret you manage."
+        - kind: security
+          description: "The RBAC guard refuses secrets, pods/exec, pods/attach, pods/portforward, pods/ephemeralcontainers, serviceaccounts/token, nodes/proxy, the escalate/bind/impersonate verbs, resource wildcards and clusterWide unless waived."
+        - kind: security
+          description: "npm.packages and npx/bunx/pnpx/uvx MCP servers must name exact versions (no @latest) unless hardening.allowUnpinnedPackages; an Ingress without TLS is refused unless hardening.allowIngressWithoutTls."
+        - kind: changed
+          description: "Browser sidecar chromedp/headless-shell refreshed to Chromium 159.0.8154.34; Camofox sidecar targets v1.19.0 and runs as non-root uid 1000."
+        - kind: removed
+          description: "Operator mode (HermesTenant CRD and resources) is removed: no controller ever reconciled it. operator.enabled=true is refused; Helm leaves an installed CRD in place."
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: hermes-agent
+          image: docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Source
+          url: https://github.com/ankraio/ankra-charts/tree/main/hermes-agent
+        - name: Helm repo (helm repo add)
+          url: https://ankraio.github.io/ankra-charts
+        - name: Chart (OCI)
+          url: oci://ghcr.io/ankraio/ankra-charts/hermes-agent
+        - name: Upstream project
+          url: https://github.com/NousResearch/hermes-agent
+      artifacthub.io/maintainers: |
+        - name: Ankra AB
+          email: admin@ankra.io
+      artifacthub.io/operator: "false"
+      artifacthub.io/prerelease: "false"
+      artifacthub.io/signKey: |
+        fingerprint: keyless
+        url: https://github.com/ankraio/ankra-charts#verifying-a-published-chart
+      category: AI
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: v0.23.5
+    created: "2026-11-30T11:21:59.633268741Z"
+    description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
+      egress-restricted by default, with managed-secret and supply-chain guardrails.
+    digest: 2cec32752c79911111e18d04bd3db29a85dfa8afe5d571ec4b74bc9616896769
+    home: https://github.com/ankraio/ankra-charts/tree/main/hermes-agent
+    icon: https://ankra.io/images/apple-touch-icon.png
+    keywords:
+    - hermes
+    - ai
+    - agent
+    - llm
+    - gateway
+    - acp
+    - mcp
+    - hardened
+    kubeVersion: '>=1.27.0-0'
+    maintainers:
+    - email: admin@ankra.io
+      name: Ankra AB
+      url: https://ankra.io
+    name: hermes-agent
+    sources:
+    - https://github.com/ankraio/ankra-charts/tree/main/hermes-agent
+    - https://github.com/NousResearch/hermes-agent
+    type: application
+    urls:
+    - https://ankraio.github.io/ankra-charts/hermes-agent-0.4.0.tgz
+    version: 0.4.0
   - annotations:
       artifacthub.io/category: ai-machine-learning
       artifacthub.io/changes: |
@@ -1699,7 +1770,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2026.8.27
-    created: "2026-11-30T11:21:18.133349814Z"
+    created: "2026-11-30T11:21:59.632003914Z"
     description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
       egress-restricted by default, with managed-secret and supply-chain guardrails.
     digest: 06e9c104fbf2602f3c2152bd9d6e288e468ec0c2e26841a6b2a290897a1361e9
@@ -1764,7 +1835,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2026.8.16
-    created: "2026-11-30T11:21:18.131245604Z"
+    created: "2026-11-30T11:21:59.630717014Z"
     description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
       egress-restricted by default, with managed-secret and supply-chain guardrails.
     digest: ffe9cf35bd8e335cfa8fe089bac49da042a0b5a81d3921f7726cc408c5d7e0d2
@@ -1827,7 +1898,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2026.8.16
-    created: "2026-11-30T11:21:18.129826622Z"
+    created: "2026-11-30T11:21:59.629041095Z"
     description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
       egress-restricted by default, with managed-secret and supply-chain guardrails.
     digest: 52c6fe673870c54b8bdef51d40427562c7e68d892ff4953c179458a634ae418b
@@ -1890,7 +1961,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2026.8.16
-    created: "2026-11-30T11:21:18.128485594Z"
+    created: "2026-11-30T11:21:59.627961875Z"
     description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
       egress-restricted by default, with managed-secret and supply-chain guardrails.
     digest: fcbd2e2b3c58be24968c3ee0065995ca258581036327f877e3fd6798f5217920
@@ -1953,7 +2024,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2026.8.16
-    created: "2026-11-30T11:21:18.127199942Z"
+    created: "2026-11-30T11:21:59.62694623Z"
     description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
       egress-restricted by default, with managed-secret and supply-chain guardrails.
     digest: 948b4d0576d951da8699beec163a99a4060218d557f438bde6423b13ebe4ba21
@@ -2014,7 +2085,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2026.8.16
-    created: "2026-11-30T11:21:18.125361631Z"
+    created: "2026-11-30T11:21:59.626003885Z"
     description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
       egress-restricted by default, with managed-secret and supply-chain guardrails.
     digest: 1475de601ff899ac38a1f96b30ff8884f813e5894b76d1cf95eed776d5609bcf
@@ -2073,7 +2144,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2026.8.16
-    created: "2026-11-30T11:21:18.124274335Z"
+    created: "2026-11-30T11:21:59.62462316Z"
     description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
       egress-restricted by default, with managed-secret and supply-chain guardrails.
     digest: 58b37dbae96bd7f4ef510533cdf25548f7216bce15cc27d52cf87172a09c6835
@@ -2132,7 +2203,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v2026.8.16
-    created: "2026-11-30T11:21:18.1231921Z"
+    created: "2026-11-30T11:21:59.62371156Z"
     description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
       egress-restricted by default, with managed-secret and supply-chain guardrails.
     digest: defa19682392d3bbcc7c10a1d932ff4b9e39ff6ad9b1709f2cbc05c4bf67a9e9
@@ -2192,11 +2263,11 @@ entries:
       licenses: AGPL-3.0-only
     apiVersion: v2
     appVersion: 1.40.2
-    created: "2026-11-30T11:21:18.134127436Z"
+    created: "2026-11-30T11:21:59.633889817Z"
     description: ISMS Builder on Kubernetes - the open-source ISO 27001 / NIS2 ISMS
       template builder, digest-pinned, non-root, persistent, network-restricted by
       default, with managed-secret guardrails.
-    digest: a9a14470f3967f953c39c59c2b79bedcc4eeef64a64fcb64eb60bd53b024e489
+    digest: 3f681b7bce4b9e4e1bdf67a1082f50e43d4524f0222695962c605323734d4978
     home: https://github.com/ankraio/ankra-charts/tree/main/isms-builder
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -2255,9 +2326,9 @@ entries:
       catalog.cattle.io/release-name: kamaji
     apiVersion: v2
     appVersion: 26.11.4-edge
-    created: "2026-11-30T11:21:18.137550334Z"
+    created: "2026-11-30T11:21:59.63670069Z"
     description: Kamaji is the Hosted Control Plane Manager for Kubernetes.
-    digest: 7429502af4a432c372a98ef1635a92aba612160ca41c609d78339d26b336c549
+    digest: 12e7d2771230d190db2e3e25ddba81b2a71a9e5391a548b06f3ba61968be104c
     home: https://github.com/clastix/kamaji
     icon: https://github.com/clastix/kamaji/raw/master/assets/logo-colored.png
     kubeVersion: '>=1.21.0-0'
@@ -2305,11 +2376,11 @@ entries:
           email: admin@ankra.io
     apiVersion: v2
     appVersion: 5.0.0
-    created: "2026-11-30T11:21:18.138739188Z"
+    created: "2026-11-30T11:21:59.63771328Z"
     description: 'Helm chart for Psono — self-hosted password manager. Packages the
       Psono server, web client and (optional) admin client. Brings your own PostgreSQL,
       secret-keys Secret and (optional) ingress. '
-    digest: 9a8727cff6c20798c82c0c5057c2f1577ad0001d77284bbc33da6f5363d8b988
+    digest: dd752cfe1f02c67d16ee84bda5fc0d725b628708563217660fa6ba346c56d8e3
     home: https://github.com/ankraio/ankra-charts/tree/main/psono
     icon: https://gitlab.com/esaqa/psono/psono-client/-/raw/master/src/common/data/img/icon-128.png
     keywords:
@@ -2367,7 +2438,7 @@ entries:
           email: admin@ankra.io
     apiVersion: v2
     appVersion: 5.0.0
-    created: "2026-11-30T11:21:18.138165377Z"
+    created: "2026-11-30T11:21:59.637230931Z"
     description: 'Helm chart for Psono — self-hosted password manager. Packages the
       Psono server, web client and (optional) admin client. Brings your own PostgreSQL,
       secret-keys Secret and (optional) ingress. '
@@ -2442,10 +2513,10 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.2.3-ankra.6
-    created: "2026-11-30T11:21:18.145758106Z"
+    created: "2026-11-30T11:21:59.643078012Z"
     description: UpCloud Cloud Controller Manager for Kubernetes - leader-elected,
       hardened, with built-in Prometheus alerts & Grafana dashboard.
-    digest: 01e6072434e635401abb0185e8fc76e5936e111cda18e0f88b288a1ac7f138d3
+    digest: 42e818afa90116ffdbbb36e6087d4b0d844dc3d0744e5b8464c108fac88788d3
     home: https://github.com/ankraio/ankra-charts/tree/main/upcloud-ccm
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -2504,7 +2575,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.2.3
-    created: "2026-11-30T11:21:18.143677991Z"
+    created: "2026-11-30T11:21:59.64213803Z"
     description: UpCloud Cloud Controller Manager for Kubernetes - leader-elected,
       hardened, with built-in Prometheus alerts & Grafana dashboard.
     digest: bcff350df3f1e85abfd41642078b4b02c8e6883695c458416c58758e3574b2d7
@@ -2566,7 +2637,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.2.3
-    created: "2026-11-30T11:21:18.14262971Z"
+    created: "2026-11-30T11:21:59.641295263Z"
     description: UpCloud Cloud Controller Manager for Kubernetes - leader-elected,
       hardened, with built-in Prometheus alerts & Grafana dashboard.
     digest: c704928fe96df52cabbc39f68184454546df94d1ff5266d9d04fb58e8d4a2f04
@@ -2628,7 +2699,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.2.1
-    created: "2026-11-30T11:21:18.141606857Z"
+    created: "2026-11-30T11:21:59.640032419Z"
     description: UpCloud Cloud Controller Manager for Kubernetes - leader-elected,
       hardened, with built-in Prometheus alerts & Grafana dashboard.
     digest: f0ec4c9fddbb9da0bcc468137b2799ed372117f585aeb3f14d58f54e6ae34891
@@ -2690,7 +2761,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.2.1
-    created: "2026-11-30T11:21:18.140659382Z"
+    created: "2026-11-30T11:21:59.639261049Z"
     description: UpCloud Cloud Controller Manager for Kubernetes - leader-elected,
       hardened, with built-in Prometheus alerts & Grafana dashboard.
     digest: 2f1978f72a64deaf6528faf920eba24a65c6647813403cbfdef6eb61aef98653
@@ -2760,7 +2831,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.2.1
-    created: "2026-11-30T11:21:18.139702366Z"
+    created: "2026-11-30T11:21:59.638489468Z"
     description: UpCloud Cloud Controller Manager for Kubernetes - leader-elected,
       hardened, with built-in Prometheus alerts & Grafana dashboard.
     digest: d766c6be83150502ca272fdb52a0e1cbdc9b50295e88979c4fe021c32acfd39b
@@ -2853,11 +2924,11 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.5.1
-    created: "2026-11-30T11:21:18.15920717Z"
+    created: "2026-11-30T11:21:59.65384895Z"
     description: UpCloud CSI block-storage driver for Kubernetes (vendored from upstream
       v1.5.1) with snapshot backup CronJob, multi-zone StorageClasses, Prometheus
       alerts & Grafana dashboard.
-    digest: 95acc2c0b3f7aeb86aa45bb1d90680ff5723373dd5c1ef2fd457e9aa3796d477
+    digest: 7c4384cee05727221e6101210cee3940cc91fbfc85b50097f47f994f2b077cc8
     home: https://github.com/ankraio/ankra-charts/tree/main/upcloud-csi
     icon: https://ankra.io/images/apple-touch-icon.png
     keywords:
@@ -2936,7 +3007,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.4.0
-    created: "2026-11-30T11:21:18.157460284Z"
+    created: "2026-11-30T11:21:59.652302663Z"
     description: UpCloud CSI block-storage driver for Kubernetes (vendored from upstream
       v1.4.0) with snapshot backup CronJob, multi-zone StorageClasses, Prometheus
       alerts & Grafana dashboard.
@@ -3019,7 +3090,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.4.0
-    created: "2026-11-30T11:21:18.154969914Z"
+    created: "2026-11-30T11:21:59.650285213Z"
     description: UpCloud CSI block-storage driver for Kubernetes (vendored from upstream
       v1.4.0) with snapshot backup CronJob, multi-zone StorageClasses, Prometheus
       alerts & Grafana dashboard.
@@ -3102,7 +3173,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.4.0
-    created: "2026-11-30T11:21:18.153319311Z"
+    created: "2026-11-30T11:21:59.648953036Z"
     description: UpCloud CSI block-storage driver for Kubernetes (vendored from upstream
       v1.4.0) with snapshot backup CronJob, multi-zone StorageClasses, Prometheus
       alerts & Grafana dashboard.
@@ -3185,7 +3256,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.4.0
-    created: "2026-11-30T11:21:18.151608872Z"
+    created: "2026-11-30T11:21:59.647624755Z"
     description: UpCloud CSI block-storage driver for Kubernetes (vendored from upstream
       v1.4.0) with snapshot backup CronJob, multi-zone StorageClasses, Prometheus
       alerts & Grafana dashboard.
@@ -3268,7 +3339,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.4.0
-    created: "2026-11-30T11:21:18.149123727Z"
+    created: "2026-11-30T11:21:59.646137196Z"
     description: UpCloud CSI block-storage driver for Kubernetes (vendored from upstream
       v1.4.0) with snapshot backup CronJob, multi-zone StorageClasses, Prometheus
       alerts & Grafana dashboard.
@@ -3357,7 +3428,7 @@ entries:
       licenses: Apache-2.0
     apiVersion: v2
     appVersion: v1.4.0
-    created: "2026-11-30T11:21:18.147451618Z"
+    created: "2026-11-30T11:21:59.644365793Z"
     description: UpCloud CSI block-storage driver for Kubernetes (vendored from upstream
       v1.4.0) with snapshot backup CronJob, multi-zone StorageClasses, Prometheus
       alerts & Grafana dashboard.
@@ -3389,4 +3460,4 @@ entries:
     urls:
     - https://ankraio.github.io/ankra-charts/upcloud-csi-0.3.0.tgz
     version: 0.3.0
-generated: "2026-11-30T11:21:18.100714227Z"
+generated: "2026-11-30T11:21:59.605452148Z"
