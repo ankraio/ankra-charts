@@ -28,7 +28,8 @@
 # every v2026.* above v0.23.5, so the bot could never offer a newer hermes. So:
 #   1. When the upstream GitHub repository is known (UPSTREAM_REPOSITORY, else
 #      the first github.com entry in Chart.yaml `sources:` that is not this
-#      repository) and its releases/latest tag is in the registry, that tag.
+#      repository) and its releases/latest tag is in the registry, that tag -
+#      or its highest -ankra.N rebuild when the registry has one.
 #   2. Otherwise only tags in the same scheme as that release count - CalVer
 #      (a major of 2000 or more) or not - and the highest of those wins.
 #   3. With no release to go by and both schemes in the registry, refuse to
@@ -60,7 +61,9 @@ for required_file in "${VALUES_FILE}" "${CHART_FILE}"; do
   fi
 done
 
-VERSION_TAG_PATTERN='^v?[0-9]+(\.[0-9]+)+$'
+# A version, optionally with the -ankra.N revision suffix the images/ builds in
+# this repository publish (v2.3.0-ankra.1: upstream v2.3.0, Ankra rebuild 1).
+VERSION_TAG_PATTERN='^v?[0-9]+(\.[0-9]+)+(-ankra\.[0-9]+)?$'
 
 for required_tool in curl jq yq; do
   if ! command -v "${required_tool}" >/dev/null 2>&1; then
@@ -186,7 +189,8 @@ newest_tag() {
     fi
   fi
   if [[ -n "${release}" ]] && grep -qxF -- "${release}" <<< "${tags}"; then
-    printf '%s\n' "${release}"
+    { printf '%s\n' "${release}"; grep -E "^${release//./\\.}-ankra\.[0-9]+$" <<< "${tags}" || true; } \
+      | sort -V | tail -n1
     return 0
   fi
 
