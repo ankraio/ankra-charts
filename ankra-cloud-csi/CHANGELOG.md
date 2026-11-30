@@ -10,6 +10,32 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-11-30
+
+### Fixed
+
+- The controller stays inside the Ankra Cloud API's per-token rate limit
+  instead of meeting it with `429 Too Many Requests`. Every request goes through
+  one budget (80% of the `X-RateLimit-Limit` the API reports, or
+  `controller.apiRequestsPerMinute`); a 429 or a nearly spent window pauses
+  every request until `Retry-After` or the window's end, and the refused request
+  is sent again.
+- The request count no longer grows with the number of volumes in flight: one
+  list of the account's active operations per poll answers for every wait,
+  concurrent `CreateVolume` calls share listings of the storages, and a server
+  read is reused for 5 minutes.
+- `ControllerPublishVolume`, `ControllerUnpublishVolume` and `DeleteVolume` wait
+  for an operation still working on the storage, so a retried publish no longer
+  answers before the disk is plugged in.
+- Attaches and detaches of one server are queued, and one refused with 409
+  while another operation runs on the server waits for it and is sent again.
+
+### Changed
+
+- external-attacher runs 50 workers (`controller.attacherWorkers`) at 20
+  Kubernetes API requests a second instead of 10 at 5. New values:
+  `controller.attacherWorkers` (50) and `controller.apiRequestsPerMinute` (0).
+
 ## [0.3.2] - 2026-11-27
 
 ### Fixed

@@ -58,6 +58,13 @@ controller:
   operationTimeout: "5m"
   # @param controller.sidecarTimeout The sidecars' per-call timeout; above operationTimeout so the driver answers first.
   sidecarTimeout: "6m"
+  # @param controller.apiRequestsPerMinute The driver's budget of Ankra Cloud API requests a minute. 0 spends 80% of
+  # the limit the API reports for the token (X-RateLimit-Limit), so the driver paces itself instead of meeting 429s.
+  apiRequestsPerMinute: 0
+  # @param controller.attacherWorkers How many attaches and detaches external-attacher runs at once. Each one holds a
+  # worker until the disk is plugged in or out; the driver queues the ones of one server and waits for every operation
+  # with one shared poll, so more workers do not mean more API requests.
+  attacherWorkers: 50
   resources:
     requests:
       cpu: 10m

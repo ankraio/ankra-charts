@@ -52,6 +52,7 @@ spec:
             - --endpoint=unix:///csi/csi.sock
             - --operation-timeout={{ .Values.controller.operationTimeout }}
             - --capacity-cache-ttl={{ .Values.capacity.cacheTTL }}
+            - --api-requests-per-minute={{ .Values.controller.apiRequestsPerMinute }}
             {{- if .Values.defaultZone }}
             - --default-zone={{ .Values.defaultZone }}
             {{- end }}
@@ -121,6 +122,10 @@ spec:
             - --leader-election
             - --leader-election-namespace={{ .Release.Namespace }}
             - --timeout={{ .Values.controller.sidecarTimeout }}
+            - --worker-threads={{ .Values.controller.attacherWorkers }}
+            # Every attach and detach updates its VolumeAttachment; the default 5 a second queues them behind each other.
+            - --kube-api-qps=20
+            - --kube-api-burst=40
           volumeMounts:
             - name: socket-dir
               mountPath: /csi
