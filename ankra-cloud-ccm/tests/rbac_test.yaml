@@ -1,0 +1,66 @@
+suite: rbac
+templates:
+  - templates/rbac.yaml
+release:
+  name: ankra-cloud-ccm
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud-ccm
+
+tests:
+  - it: grants exactly the cloud controller manager rules, and no ServiceAccount or token creation
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - equal:
+          path: rules
+          value:
+            - apiGroups: [""]
+              resources: [events]
+              verbs: [create, patch, update]
+            - apiGroups: ["events.k8s.io"]
+              resources: [events]
+              verbs: [create, patch, update]
+            - apiGroups: [""]
+              resources: [nodes]
+              verbs: [get, list, watch, update, patch, delete]
+            - apiGroups: [""]
+              resources: [nodes/status]
+              verbs: [patch, update]
+            - apiGroups: [""]
+              resources: [services]
+              verbs: [get, list, watch, patch, update]
+            - apiGroups: [""]
+              resources: [services/status]
+              verbs: [patch, update]
+            - apiGroups: [""]
+              resources: [configmaps]
+              verbs: [get, list, watch]
+            - apiGroups: ["coordination.k8s.io"]
+              resources: [leases]
+              verbs: [create, get, list, watch, update]
+
+  - it: binds the ClusterRole to the chart's ServiceAccount
+    documentIndex: 2
+    asserts:
+      - isKind:
+          of: ClusterRoleBinding
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: ankra-cloud-ccm
+              namespace: kube-system
+
+  - it: reads the delegated authentication ConfigMap through the built-in reader Role only
+    documentIndex: 3
+    asserts:
+      - isKind:
+          of: RoleBinding
+      - equal:
+          path: metadata.namespace
+          value: kube-system
+      - equal:
+          path: roleRef.name
+          value: extension-apiserver-authentication-reader

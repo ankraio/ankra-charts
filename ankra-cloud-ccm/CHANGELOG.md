@@ -10,6 +10,31 @@ controller image tag it installs.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-30
+
+### Security
+
+- The ClusterRole no longer grants `serviceaccounts` create/get or
+  `serviceaccounts/token` create. The controller runs every controller with the
+  pod's own ServiceAccount (the chart never sets
+  `--use-service-account-credentials`), so it never used them, and they let
+  whoever controls the pod mint a token for any ServiceAccount in the cluster.
+  Source: ankraio/ankra-cloud-ccm#11.
+
+### Added
+
+- `values.schema.json` types every value the chart reads; unknown keys are
+  still accepted.
+- helm-unittest suites for the RBAC and the Deployment (`tests/`, left out of
+  the package).
+
+### Upgrading
+
+- Nothing to do for a release on the defaults. `extraArgs` that turn
+  `--use-service-account-credentials` on now fail to render: the chart has no
+  RBAC for per-controller ServiceAccounts, so that mode never worked with it.
+  Remove the flag.
+
 ## [0.1.1] - 2026-10-11
 
 ### Fixed

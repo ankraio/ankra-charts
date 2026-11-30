@@ -35,7 +35,7 @@ helm install ankra-cloud-ccm ankra/ankra-cloud-ccm -n kube-system \
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-ccm oci://share.ankra.cloud/charts/ankra-cloud-ccm --version 0.1.0 -n kube-system \
+helm install ankra-cloud-ccm oci://share.ankra.cloud/charts/ankra-cloud-ccm --version 0.1.2 -n kube-system \
   --set api.existingSecret=ankra-cloud-ccm
 ```
 
@@ -46,7 +46,8 @@ kubectl apply -f https://raw.githubusercontent.com/ankraio/ankra-cloud-ccm/main/
 ```
 
 The chart runs a Deployment in `kube-system` with leader election (`--leader-elect`), the standard cloud controller
-manager RBAC, host networking (the controller initialises nodes before any CNI is ready), and tolerations for the
+manager RBAC without ServiceAccount or token creation (every controller runs with the pod's own ServiceAccount, so
+`--use-service-account-credentials` is refused in `extraArgs`), host networking (the controller initialises nodes before any CNI is ready), and tolerations for the
 uninitialized, control-plane and not-ready taints.
 
 | Interface | Behaviour |
@@ -73,7 +74,7 @@ uninitialized, control-plane and not-ready taints.
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | |
 | `replicas` | `1` | Two or more run as a leader-elected standby pair. |
-| `extraArgs` | `[]` | Additional flags for the controller manager. |
+| `extraArgs` | `[]` | Additional flags for the controller manager. `--use-service-account-credentials` is refused. |
 | `logVerbosity` | `2` | klog verbosity. |
 | `resources` | see `values.yaml` | |
 | `hostNetwork` | `true` | The controller runs before any CNI is ready. |

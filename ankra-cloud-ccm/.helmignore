@@ -1,0 +1,13 @@
+# Patterns to ignore when building Helm packages.
+.DS_Store
+.git/
+*.swp
+*.bak
+*.tmp
+*.orig
+*~
+.idea/
+.vscode/
+
+# helm-unittest suites, run in CI; not part of the packaged chart.
+/tests/
