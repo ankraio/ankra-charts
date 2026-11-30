@@ -2577,6 +2577,78 @@ entries:
   psono:
   - annotations:
       artifacthub.io/changes: |
+        - kind: security
+          description: server 5.0.0 to 7.5.12, web client 3.6.2 to 4.9.9 and admin client 1.7.12 to 1.10.6 (two server majors of security fixes), every image pinned by digest
+        - kind: security
+          description: restricted securityContexts (seccomp RuntimeDefault, no privilege escalation, read-only root filesystem, capabilities dropped); the web and admin clients run as the nginx user, the server as uid 0 with only NET_BIND_SERVICE because the upstream image cannot run as non-root
+        - kind: security
+          description: ServiceAccount tokens are no longer mounted
+        - kind: security
+          description: NetworkPolicies on by default (ingress only from the ingress controller namespace and this release; the clients get no egress; the server reaches DNS, the database, SMTP and public HTTPS)
+        - kind: security
+          description: PSONO_ALLOWED_HOSTS defaults to the host of base_url instead of "*"
+        - kind: security
+          description: ingress TLS is on by default and an Ingress without TLS refuses to render unless ingress.allowInsecure=true
+        - kind: added
+          description: values.schema.json, image.digest for every component, server.email_secret_name wiring for PSONO_EMAIL_*, PSONO_WEB_CLIENT_URL, ingress.tls.clusterIssuer, a server startupProbe
+        - kind: changed
+          description: server probes are TCP checks (Psono throttles /healthcheck/ to 61 requests an hour per IP) and the server Deployment uses the Recreate strategy because it migrates the database on start
+        - kind: changed
+          description: kubeVersion floor raised from 1.20 to 1.29; the clients listen on 8080 inside the pod (Service ports unchanged)
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: psono-server
+          image: psono/psono-server:7.5.12@sha256:7266c3abff14665053b297698704684c74a30b4cca77a768e815dcc0ad7bdf85
+        - name: psono-client
+          image: psono/psono-client:4.9.9@sha256:049c9bc81d7ad1e184432be58fd86755ef5e3fad1bc00ff9d559d7b3079fba45
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Upstream project
+          url: https://psono.com/
+        - name: Upstream server
+          url: https://gitlab.com/psono/psono-server
+        - name: Upstream web client
+          url: https://gitlab.com/psono/psono-client
+        - name: Upstream admin client
+          url: https://gitlab.com/psono/psono-admin-client
+        - name: Server install docs
+          url: https://doc.psono.com/admin/installation/install-server-ce.html
+        - name: Chart (OCI)
+          url: oci://ghcr.io/ankraio/ankra-charts/psono
+      artifacthub.io/maintainers: |
+        - name: Ankra AB
+          email: admin@ankra.io
+    apiVersion: v2
+    appVersion: 7.5.12
+    created: "2026-11-30T14:11:17.67529101Z"
+    description: 'Helm chart for Psono — self-hosted password manager. Packages the
+      Psono server, web client and (optional) admin client. Brings your own PostgreSQL,
+      secret-keys Secret and (optional) ingress. '
+    digest: 48533f78fb6474adc90dc1d03d27fce965d7fa8264a9403c1fd025f54223dc2e
+    home: https://github.com/ankraio/ankra-charts/tree/main/psono
+    icon: https://gitlab.com/esaqa/psono/psono-client/-/raw/master/src/common/data/img/icon-128.png
+    keywords:
+    - psono
+    - password-manager
+    - secrets
+    - security
+    - vault
+    kubeVersion: '>=1.29.0-0'
+    maintainers:
+    - email: admin@ankra.io
+      name: Ankra AB
+    name: psono
+    sources:
+    - https://github.com/ankraio/ankra-charts/tree/main/psono
+    - https://gitlab.com/psono/psono-server
+    - https://gitlab.com/psono/psono-client
+    - https://gitlab.com/psono/psono-admin-client
+    type: application
+    urls:
+    - https://ankraio.github.io/ankra-charts/psono-2.0.0.tgz
+    version: 2.0.0
+  - annotations:
+      artifacthub.io/changes: |
         - kind: changed
           description: default ingress.ingressClassName switched from nginx to traefik
         - kind: changed
@@ -3779,4 +3851,4 @@ entries:
     urls:
     - https://ankraio.github.io/ankra-charts/upcloud-csi-0.3.0.tgz
     version: 0.3.0
-generated: "2026-11-30T13:52:15.409268237Z"
+generated: "2026-11-30T14:11:17.674162066Z"
