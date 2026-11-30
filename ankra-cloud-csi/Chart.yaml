@@ -2,8 +2,8 @@ apiVersion: v2
 name: ankra-cloud-csi
 description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic volumes per tier, snapshots, clones, online expansion).
 type: application
-version: 0.3.3
-appVersion: "v0.3.3"
+version: 0.3.4
+appVersion: "v0.3.4"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 home: https://github.com/ankraio/ankra-cloud-csi
@@ -43,7 +43,7 @@ annotations:
     - url: https://artifacthub.io/packages/helm/ankra-charts/ankra-cloud-ccm
   artifacthub.io/images: |
     - name: ankra-cloud-csi
-      image: share.ankra.cloud/library/ankra-cloud-csi:v0.3.3
+      image: share.ankra.cloud/library/ankra-cloud-csi:v0.3.4
       platforms:
         - linux/amd64
         - linux/arm64
@@ -61,12 +61,4 @@ annotations:
       image: registry.k8s.io/sig-storage/livenessprobe:v2.15.0
   artifacthub.io/changes: |
     - kind: fixed
-      description: "The controller stays inside the Ankra Cloud API's per-token rate limit: every request goes through one budget (80% of the X-RateLimit-Limit the API reports, or controller.apiRequestsPerMinute), a 429 or a spent window pauses every request until Retry-After or the window's end, and the refused request is sent again."
-    - kind: fixed
-      description: "One list of the account's active operations per poll answers for every operation the driver waits for, concurrent CreateVolume calls share listings of the storages, and a server read is reused for 5 minutes, so the request count no longer grows with the number of volumes in flight."
-    - kind: fixed
-      description: "ControllerPublishVolume, ControllerUnpublishVolume and DeleteVolume wait for an operation still working on the storage, so a retried publish no longer answers before the disk is plugged in."
-    - kind: fixed
-      description: "Attaches and detaches of one server are queued, and one refused with 409 while another operation runs on the server waits for it and is sent again instead of waiting out external-attacher's back-off."
-    - kind: changed
-      description: "external-attacher runs 50 workers (controller.attacherWorkers) at 20 Kubernetes API requests a second instead of 10 at 5."
+      description: "The attaches and detaches of one server run at once again, as the Ankra Cloud API runs them. v0.3.3 queued them behind each other's hot-plug, and on a busy node ControllerPublishVolume and ControllerUnpublishVolume ran out their deadline. A 409 still waits for an operation that holds the server (start, stop, reboot, resize, ...), never for another volume's attach or detach."
