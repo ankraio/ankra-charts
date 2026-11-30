@@ -41,18 +41,19 @@
 # the Go compiler and the test suite under QEMU, which took over 26 minutes
 # per build; cross-compiling is a few minutes and produces the same binary.
 #
-# The toolchain is pinned to a patch release: the Go standard library is
-# linked into the binary, so its CVEs are this image's CVEs, and a pinned
-# patch makes a toolchain fix a reviewable diff here rather than whatever the
-# floating tag happened to resolve to on the day of the build.
-FROM --platform=$BUILDPLATFORM golang:1.26.10-alpine3.24 AS build
+# The toolchain is pinned to a patch release and the image by digest: the Go
+# standard library is linked into the binary, so its CVEs are this image's
+# CVEs, and a pinned patch makes a toolchain fix a reviewable diff here rather
+# than whatever the floating tag happened to resolve to on the day of the
+# build. Both base images are multi-arch index digests.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS build
 
 ARG TARGETOS
 ARG TARGETARCH
 ARG UPSTREAM_REPOSITORY=https://github.com/UpCloudLtd/upcloud-cloud-controller-manager
 # v1.2.3 - the commit is what gets fetched; keep it and the tag in step.
 ARG UPSTREAM_COMMIT=d04f4e864875bf649128f7113f6d075e3f79be81
-# image-revision: ankra.6
+# image-revision: ankra.7
 # Bump when the patch set, the dependency floor below or the toolchain
 # changes but the upstream commit does not; the published tag is
 # <upstream tag>-<image-revision>, so this image can never be confused with
@@ -129,7 +130,7 @@ RUN cd /upstream \
        -o /out/cloud-controller-manager \
        github.com/UpCloudLtd/upcloud-cloud-controller-manager/cmd/upcloud-cloud-controller-manager
 
-FROM alpine:3.24
+FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 
 ARG UPSTREAM_COMMIT=d04f4e864875bf649128f7113f6d075e3f79be81
 LABEL org.opencontainers.image.title="upcloud-cloud-controller-manager" \
@@ -140,11 +141,11 @@ LABEL org.opencontainers.image.title="upcloud-cloud-controller-manager" \
       org.opencontainers.image.revision="${UPSTREAM_COMMIT}" \
       org.opencontainers.image.vendor="Ankra AB"
 
-# Same runtime packages as upstream's own image (curl, tini). The upgrade
-# takes the base image's packages to the Alpine branch's current security
-# fixes at build time instead of whatever the base tag was cut with.
-RUN apk upgrade --no-cache \
-    && apk add --no-cache curl tini
+# Same runtime packages as upstream's own image (curl, tini). There is no
+# `apk upgrade`: the base is pinned by digest so a rebuild starts from the same
+# packages, and an Alpine security fix arrives as a reviewable digest bump of
+# the FROM line above (and a new image-revision).
+RUN apk add --no-cache curl tini
 
 COPY --from=build /upstream/LICENSE /usr/share/licenses/upcloud-cloud-controller-manager/LICENSE
 COPY --from=build /upstream/NOTICE /usr/share/licenses/upcloud-cloud-controller-manager/NOTICE
