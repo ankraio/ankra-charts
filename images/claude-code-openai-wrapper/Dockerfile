@@ -19,6 +19,11 @@ FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0
 ARG UPSTREAM_REPOSITORY=https://github.com/RichardAtCT/claude-code-openai-wrapper
 # v2.3.0 - the commit is what gets fetched; keep it and the tag in step.
 ARG UPSTREAM_COMMIT=74951748c5085daa60c61e13db72a9ae1b81b208
+# image-revision: ankra.1
+# Bump when the base image or the build changes but the upstream commit does
+# not; the published tag is then <upstream tag>-<image-revision>, so a rebuild
+# never overwrites a published tag (v2.3.0 is the build before the base was
+# pinned by digest).
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
