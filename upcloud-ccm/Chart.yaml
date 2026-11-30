@@ -2,8 +2,8 @@ apiVersion: v2
 name: upcloud-ccm
 description: UpCloud Cloud Controller Manager for Kubernetes - leader-elected, hardened, with built-in Prometheus alerts & Grafana dashboard.
 type: application
-version: 0.4.0
-appVersion: "v1.2.3"
+version: 0.5.0
+appVersion: "v1.2.3-ankra.6"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
@@ -42,6 +42,8 @@ annotations:
       url: https://github.com/ankraio/ankra-charts
     - name: Helm repo (helm repo add)
       url: https://ankraio.github.io/ankra-charts
+    - name: Default image (Ankra build of upstream v1.2.3)
+      url: https://github.com/ankraio/ankra-charts/tree/main/images/upcloud-ccm
     - name: Upstream image (GHCR)
       url: https://ghcr.io/upcloudltd/cloud-controller-manager
     - name: Chart (OCI)
@@ -49,13 +51,25 @@ annotations:
   artifacthub.io/recommendations: |
     - url: https://artifacthub.io/packages/helm/ankra-charts/upcloud-csi
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: cloud-controller-manager
-      image: ghcr.io/upcloudltd/cloud-controller-manager:v1.2.1
+      image: ghcr.io/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.6@sha256:f2cc871ea170395f9f1c73b7c66d004df08ab2e6f7c4246591211fad82401d8d
     - name: kubectl-test-hook
-      image: registry.k8s.io/kubectl:v1.31.0
+      image: docker.io/alpine/k8s:1.31.13@sha256:7a319b15cfc99c9aaa27ec9891d6b4ca24632b795908591c7b0ba89b03549e0a
       whitelisted: true
   artifacthub.io/changes: |
+    - kind: security
+      description: "The default image is now Ankra's signed build of upstream v1.2.3 (v1.2.3-ankra.6, pinned by digest), which raises grpc past CVE-2026-33186 and golang.org/x/crypto past CVE-2026-56854 and carries the PLA-945 load balancer convergence fix. Stock upstream stays selectable."
+    - kind: security
+      description: "The ClusterRole no longer grants get/list/watch on Secrets cluster-wide. Neither upstream nor the patches read a Secret."
     - kind: fixed
-      description: "helm test now runs: the connection test executes a /bin/sh script, but registry.k8s.io/kubectl is distroless with no shell, so the test container could never start. The test image defaults to docker.io/alpine/k8s (kubectl + shell, amd64/arm64)."
+      description: "credentials.username/password never reached the controller: the chart set UPCLOUD_USERNAME/UPCLOUD_PASSWORD, but the CCM reads UPCLOUD_API_USER/UPCLOUD_API_PASSWORD."
+    - kind: added
+      description: "credentials.token (and tokenKey on an existingSecret) for UpCloud API token auth; username and password are optional when a token is given."
+    - kind: added
+      description: "Rendering fails when loadBalancerBackendAddressSource is private-network with the stock image, which ignores the key and serves 503."
+    - kind: fixed
+      description: "Metrics scrapes work: auth-delegator and extension-apiserver-authentication-reader bindings, a /metrics-only reader identity, and authorization instead of the deprecated bearerTokenFile on the ServiceMonitor."
+    - kind: changed
+      description: "artifacthub.io/images lists what renders by default, and the helm test image is pinned by digest."

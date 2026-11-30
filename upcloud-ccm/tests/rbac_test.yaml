@@ -2,6 +2,8 @@ suite: ServiceAccount + RBAC gating
 templates:
   - templates/serviceaccount.yaml
   - templates/clusterrolebinding.yaml
+  - templates/clusterrole.yaml
+  - templates/auth-delegation.yaml
 release:
   name: ut
   namespace: kube-system
@@ -63,3 +65,84 @@ tests:
   # `upcloud-ccm.validate` helper at template time (see _helpers.tpl). We
   # cover it with a `helm template` smoke test in charts-upcloud-lint.yml
   # because helm-unittest swallows `fail` errors across multi-template suites.
+
+  # Neither upstream v1.2.3 nor Ankra's patches read a Secret: the API
+  # credentials arrive as environment variables.
+  - it: grants no access to Secrets
+    template: templates/clusterrole.yaml
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "list", "watch"]
+      - lengthEqual:
+          path: rules
+          count: 11
+
+  # The secure port delegates authentication and authorisation to the
+  # apiserver; these two bindings are what a delegating server needs.
+  - it: binds the CCM to system:auth-delegator and the authentication reader
+    template: templates/auth-delegation.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: ClusterRoleBinding
+        documentSelector:
+          path: kind
+          value: ClusterRoleBinding
+      - equal:
+          path: roleRef.name
+          value: system:auth-delegator
+        documentSelector:
+          path: kind
+          value: ClusterRoleBinding
+      - equal:
+          path: subjects[0]
+          value:
+            kind: ServiceAccount
+            name: cloud-controller-manager
+            namespace: kube-system
+        documentSelector:
+          path: kind
+          value: ClusterRoleBinding
+      - isKind:
+          of: RoleBinding
+        documentSelector:
+          path: kind
+          value: RoleBinding
+      - equal:
+          path: metadata.namespace
+          value: kube-system
+        documentSelector:
+          path: kind
+          value: RoleBinding
+      - equal:
+          path: roleRef
+          value:
+            apiGroup: rbac.authorization.k8s.io
+            kind: Role
+            name: extension-apiserver-authentication-reader
+        documentSelector:
+          path: kind
+          value: RoleBinding
+
+  - it: renders no delegation bindings when rbac.create=false
+    template: templates/auth-delegation.yaml
+    set:
+      rbac.create: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no delegation bindings when metrics are disabled
+    template: templates/auth-delegation.yaml
+    set:
+      metrics.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

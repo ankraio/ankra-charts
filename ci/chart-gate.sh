@@ -232,6 +232,8 @@ case "${group}" in
     ;;
 
   digitalocean)
+    # digitalocean-csi needs Kubernetes 1.34 or newer (external-provisioner v6).
+    kubeconform_kubernetes_version=1.34.0
     cloud_driver_gate digitalocean-ccm --set credentials.token=ci
     cloud_driver_gate digitalocean-csi --set credentials.token=ci
     ;;

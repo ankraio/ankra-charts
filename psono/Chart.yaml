@@ -5,9 +5,9 @@ description: |
   server, web client and (optional) admin client. Brings your own
   PostgreSQL, secret-keys Secret and (optional) ingress.
 type: application
-version: 1.2.0
-appVersion: "5.0.0"
-kubeVersion: ">=1.20.0-0"
+version: 2.0.0
+appVersion: "7.5.12"
+kubeVersion: ">=1.29.0-0"
 icon: https://gitlab.com/esaqa/psono/psono-client/-/raw/master/src/common/data/img/icon-128.png
 
 home: https://github.com/ankraio/ankra-charts/tree/main/psono
@@ -46,10 +46,28 @@ annotations:
       url: https://doc.psono.com/admin/installation/install-server-ce.html
     - name: Chart (OCI)
       url: oci://ghcr.io/ankraio/ankra-charts/psono
+  artifacthub.io/containsSecurityUpdates: "true"
+  artifacthub.io/images: |
+    - name: psono-server
+      image: psono/psono-server:7.5.12@sha256:7266c3abff14665053b297698704684c74a30b4cca77a768e815dcc0ad7bdf85
+    - name: psono-client
+      image: psono/psono-client:4.9.9@sha256:049c9bc81d7ad1e184432be58fd86755ef5e3fad1bc00ff9d559d7b3079fba45
   artifacthub.io/changes: |
-    - kind: changed
-      description: default ingress.ingressClassName switched from nginx to traefik
-    - kind: changed
-      description: ingress paths use pathType Prefix (/server, /portal, /) instead of nginx regex paths; the hardcoded nginx rewrite/regex annotations were removed
+    - kind: security
+      description: server 5.0.0 to 7.5.12, web client 3.6.2 to 4.9.9 and admin client 1.7.12 to 1.10.6 (two server majors of security fixes), every image pinned by digest
+    - kind: security
+      description: restricted securityContexts (seccomp RuntimeDefault, no privilege escalation, read-only root filesystem, capabilities dropped); the web and admin clients run as the nginx user, the server as uid 0 with only NET_BIND_SERVICE because the upstream image cannot run as non-root
+    - kind: security
+      description: ServiceAccount tokens are no longer mounted
+    - kind: security
+      description: NetworkPolicies on by default (ingress only from the ingress controller namespace and this release; the clients get no egress; the server reaches DNS, the database, SMTP and public HTTPS)
+    - kind: security
+      description: PSONO_ALLOWED_HOSTS defaults to the host of base_url instead of "*"
+    - kind: security
+      description: ingress TLS is on by default and an Ingress without TLS refuses to render unless ingress.allowInsecure=true
     - kind: added
-      description: Traefik StripPrefix Middleware (traefik.io/v1alpha1) that strips /server before forwarding to the Psono server, wired automatically when ingressClassName is traefik
+      description: values.schema.json, image.digest for every component, server.email_secret_name wiring for PSONO_EMAIL_*, PSONO_WEB_CLIENT_URL, ingress.tls.clusterIssuer, a server startupProbe
+    - kind: changed
+      description: server probes are TCP checks (Psono throttles /healthcheck/ to 61 requests an hour per IP) and the server Deployment uses the Recreate strategy because it migrates the database on start
+    - kind: changed
+      description: kubeVersion floor raised from 1.20 to 1.29; the clients listen on 8080 inside the pod (Service ports unchanged)

@@ -22,11 +22,18 @@ spec:
       path: /metrics
       interval: {{ .Values.metrics.podMonitor.interval }}
       scrapeTimeout: {{ .Values.metrics.podMonitor.scrapeTimeout }}
-      {{- with .Values.metrics.podMonitor.bearerTokenSecret }}
-      {{- if .name }}
+      {{- if .Values.metrics.podMonitor.authorization }}
+      authorization:
+        {{- toYaml .Values.metrics.podMonitor.authorization | nindent 8 }}
+      {{- else if dig "name" "" .Values.metrics.podMonitor.bearerTokenSecret }}
       bearerTokenSecret:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- toYaml .Values.metrics.podMonitor.bearerTokenSecret | nindent 8 }}
+      {{- else if include "upcloud-ccm.metricsReaderEnabled" . }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "upcloud-ccm.metricsReaderName" . }}-token
+          key: token
       {{- end }}
       tlsConfig:
         {{- toYaml .Values.metrics.podMonitor.tlsConfig | nindent 8 }}

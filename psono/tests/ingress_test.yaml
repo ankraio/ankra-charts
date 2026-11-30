@@ -158,3 +158,48 @@ tests:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
           value: psono-psono-strip-server@kubernetescrd
         documentIndex: 1
+
+  - it: enables TLS by default
+    set:
+      ingress.enabled: true
+    asserts:
+      - equal:
+          path: spec.tls[0].hosts[0]
+          value: psono.example.com
+        documentIndex: 1
+
+  - it: refuses an Ingress without TLS
+    set:
+      ingress.enabled: true
+      ingress.tls.enabled: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "would serve the password manager over plain HTTP"
+
+  - it: renders an Ingress without TLS once allowInsecure is set
+    set:
+      ingress.enabled: true
+      ingress.tls.enabled: false
+      ingress.allowInsecure: true
+    asserts:
+      - notExists:
+          path: spec.tls
+        documentIndex: 1
+
+  - it: refuses an Ingress without base_url
+    set:
+      base_url: ""
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs base_url"
+
+  - it: adds the cert-manager cluster-issuer annotation when set
+    set:
+      ingress.enabled: true
+      ingress.tls.clusterIssuer: letsencrypt-prod
+    asserts:
+      - equal:
+          path: metadata.annotations["cert-manager.io/cluster-issuer"]
+          value: letsencrypt-prod
+        documentIndex: 1

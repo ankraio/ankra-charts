@@ -1,0 +1,80 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+release:
+  name: ankra-cloud-ccm
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud-ccm
+
+tests:
+  - it: runs as a non-root user with a read-only root file system and no capabilities
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+  - it: does not run the controllers with per-controller ServiceAccount credentials
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --use-service-account-credentials
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --use-service-account-credentials=true
+
+  - it: refuses --use-service-account-credentials in extraArgs
+    set:
+      extraArgs:
+        - --use-service-account-credentials=true
+    asserts:
+      - failedTemplate:
+          errorPattern: "--use-service-account-credentials is not supported"
+
+  - it: refuses the bare --use-service-account-credentials flag
+    set:
+      extraArgs:
+        - --use-service-account-credentials
+    asserts:
+      - failedTemplate:
+          errorPattern: "--use-service-account-credentials is not supported"
+
+  - it: accepts the flag turned off explicitly
+    set:
+      extraArgs:
+        - --use-service-account-credentials=false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --use-service-account-credentials=false
+
+  - it: refuses an unknown high-availability mode
+    set:
+      loadBalancer.highAvailability: sometimes
+    asserts:
+      - failedTemplate:
+          errorPattern: "highAvailability"
+
+  - it: reads the API token from the existing Secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANKRA_CLOUD_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: ankra-cloud-ccm
+                key: token

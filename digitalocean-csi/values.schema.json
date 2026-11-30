@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ankra.io/schemas/digitalocean-csi/values.schema.json",
+  "title": "digitalocean-csi values",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "global": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "imageRegistry": { "type": "string" },
+        "imagePullSecrets": { "type": "array" }
+      }
+    },
+    "namespaceOverride": { "type": "string" },
+    "commonLabels": { "type": "object" },
+    "commonAnnotations": { "type": "object" },
+    "imagePullSecrets": { "type": "array" },
+    "images": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/image" },
+      "required": [
+        "csiDriver",
+        "provisioner",
+        "attacher",
+        "snapshotter",
+        "resizer",
+        "nodeDriverRegistrar",
+        "snapshotController",
+        "automountUdevDeleter"
+      ]
+    },
+    "credentials": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "create": { "type": "boolean" },
+        "existingSecret": { "type": "string" },
+        "tokenKey": { "type": "string", "minLength": 1 },
+        "token": { "type": "string" }
+      },
+      "required": ["create", "existingSecret", "tokenKey"]
+    },
+    "apiURL": { "type": "string", "pattern": "^https?://" },
+    "controller": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 0 },
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "affinity": { "type": "object" },
+        "priorityClassName": { "type": "string" },
+        "defaultVolumesPageSize": { "type": "integer", "minimum": 0 },
+        "resources": { "type": "object" },
+        "sidecarResources": { "type": "object" },
+        "podAnnotations": { "type": "object" },
+        "podLabels": { "type": "object" },
+        "logVerbosity": { "type": "integer", "minimum": 0 },
+        "extraArgs": { "type": "array", "items": { "type": "string" } },
+        "podSecurityContext": { "type": "object" },
+        "securityContext": { "type": "object" }
+      }
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "priorityClassName": { "type": "string" },
+        "automountUdevDeleter": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "securityContext": { "type": "object" }
+          },
+          "required": ["enabled"]
+        },
+        "resources": { "type": "object" },
+        "sidecarResources": { "type": "object" },
+        "podAnnotations": { "type": "object" },
+        "podLabels": { "type": "object" },
+        "kubeletDir": { "type": "string", "pattern": "^/" },
+        "logVerbosity": { "type": "integer", "minimum": 0 },
+        "extraArgs": { "type": "array", "items": { "type": "string" } },
+        "pluginSecurityContext": { "type": "object" },
+        "registrarSecurityContext": { "type": "object" }
+      },
+      "required": ["kubeletDir"]
+    },
+    "snapshotController": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "replicas": { "type": "integer", "minimum": 0 },
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "resources": { "type": "object" },
+        "logVerbosity": { "type": "integer", "minimum": 0 },
+        "podSecurityContext": { "type": "object" },
+        "securityContext": { "type": "object" }
+      },
+      "required": ["enabled"]
+    },
+    "rbac": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "create": { "type": "boolean" }
+      },
+      "required": ["create"]
+    },
+    "storageClasses": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "create": { "type": "boolean" },
+        "defaultClass": {
+          "type": "string",
+          "enum": [
+            "",
+            "do-block-storage",
+            "do-block-storage-retain",
+            "do-block-storage-xfs",
+            "do-block-storage-xfs-retain"
+          ]
+        }
+      },
+      "required": ["create", "defaultClass"]
+    },
+    "volumeSnapshotClass": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "create": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "deletionPolicy": { "type": "string", "enum": ["Delete", "Retain"] }
+      },
+      "required": ["create"]
+    }
+  },
+  "required": ["images", "credentials", "apiURL", "controller", "node", "snapshotController", "rbac", "storageClasses", "volumeSnapshotClass"],
+  "$defs": {
+    "image": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "registry": { "type": "string", "minLength": 1 },
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^(|sha256:[a-f0-9]{64})$" },
+        "pullPolicy": { "type": "string", "enum": ["IfNotPresent", "Always", "Never"] }
+      },
+      "required": ["registry", "repository", "pullPolicy"]
+    }
+  }
+}

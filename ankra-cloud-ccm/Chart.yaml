@@ -2,7 +2,7 @@ apiVersion: v2
 name: ankra-cloud-ccm
 description: Kubernetes cloud controller manager for Ankra Cloud (node initialisation and Services of type LoadBalancer).
 type: application
-version: 0.1.1
+version: 0.1.2
 appVersion: "v0.1.1"
 kubeVersion: ">=1.29.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
@@ -26,7 +26,7 @@ annotations:
   artifacthub.io/category: networking
   artifacthub.io/prerelease: "false"
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/maintainers: |
     - name: Ankra AB
       email: admin@ankra.io
@@ -46,11 +46,7 @@ annotations:
         - linux/amd64
         - linux/arm64
   artifacthub.io/changes: |
-    - kind: fixed
-      description: "Services of type LoadBalancer no longer stay pending on a get_zone_capabilities decode error: the zone's stage is read as the number the API sends."
-    - kind: fixed
-      description: "A load balancer created without the IPv4 annotation no longer gets the priced IPv4 address: public_ipv4 is always sent."
-    - kind: fixed
-      description: "Load balancers past the first page of list_load_balancers are found: the controller follows next_cursor."
-    - kind: changed
-      description: "The API client is synced with the current Ankra Cloud OpenAPI document, with a contract test on every hand-decoded document."
+    - kind: security
+      description: "The ClusterRole no longer grants serviceaccounts create/get or serviceaccounts/token create. The controller never used them (it runs without --use-service-account-credentials), and they let it mint a token for any ServiceAccount. extraArgs that turn --use-service-account-credentials on are refused."
+    - kind: added
+      description: "values.schema.json types every value the chart reads; unknown keys are still accepted."

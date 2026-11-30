@@ -2,7 +2,7 @@ apiVersion: v2
 name: ankra-cloud-cosi
 description: COSI driver cosi.ankra.cloud for Ankra Cloud object storage (S3 buckets from BucketClaims, keys from BucketAccesses).
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "v0.1.0"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
@@ -27,7 +27,7 @@ annotations:
   artifacthub.io/category: storage
   artifacthub.io/prerelease: "true"
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/maintainers: |
     - name: Ankra AB
       email: admin@ankra.io
@@ -47,5 +47,11 @@ annotations:
     - name: objectstorage-sidecar
       image: registry.k8s.io/sig-storage/objectstorage-sidecar:v0.2.2
   artifacthub.io/changes: |
+    - kind: security
+      description: "The ankra-objects-key BucketAccessClass is off by default (bucketAccessClass.enabled false). Every BucketAccess of it gets the account's one S3 key in the zone, which opens every bucket of the account there, so anyone allowed to create a BucketAccess got all of them. Upgrading removes the class unless it is turned on again."
+    - kind: security
+      description: "The driver's Secret rule drops list, watch and patch: the sidecar only gets, creates, updates and deletes the Secret a BucketAccess names."
+    - kind: changed
+      description: "NOTES and README warn about the shared key and say how to restrict who may create BucketAccesses."
     - kind: added
-      description: "The COSI driver cosi.ankra.cloud: BucketClaims create S3 buckets in an Ankra Cloud zone, BucketAccesses get the zone's account key."
+      description: "values.schema.json types every value the chart reads; unknown keys are still accepted."

@@ -1,0 +1,143 @@
+suite: metrics scrape authorisation
+templates:
+  - templates/servicemonitor.yaml
+  - templates/podmonitor.yaml
+  - templates/metrics-reader.yaml
+release:
+  name: ut
+  namespace: kube-system
+set:
+  ccmConfig.clusterID: ci
+  credentials.token: t
+
+tests:
+  - it: renders no metrics reader while no monitor is enabled
+    template: templates/metrics-reader.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: scrapes the ServiceMonitor with the chart's reader token, not bearerTokenFile
+    template: templates/servicemonitor.yaml
+    set:
+      metrics.serviceMonitor.enabled: true
+    asserts:
+      - notExists:
+          path: spec.endpoints[0].bearerTokenFile
+      - equal:
+          path: spec.endpoints[0].authorization
+          value:
+            type: Bearer
+            credentials:
+              name: ut-upcloud-ccm-metrics-reader-token
+              key: token
+
+  - it: renders a /metrics-only reader with a token Secret in the monitor's namespace
+    template: templates/metrics-reader.yaml
+    set:
+      metrics.serviceMonitor.enabled: true
+      metrics.serviceMonitor.namespace: monitoring
+    asserts:
+      - hasDocuments:
+          count: 4
+      - isKind:
+          of: ClusterRole
+        documentSelector:
+          path: kind
+          value: ClusterRole
+      - equal:
+          path: rules
+          value:
+            - nonResourceURLs: ["/metrics"]
+              verbs: ["get"]
+        documentSelector:
+          path: kind
+          value: ClusterRole
+      - isKind:
+          of: ClusterRoleBinding
+        documentSelector:
+          path: kind
+          value: ClusterRoleBinding
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: ut-upcloud-ccm-metrics-reader
+              namespace: monitoring
+        documentSelector:
+          path: kind
+          value: ClusterRoleBinding
+      - isKind:
+          of: ServiceAccount
+        documentSelector:
+          path: kind
+          value: ServiceAccount
+      - equal:
+          path: metadata.namespace
+          value: monitoring
+        documentSelector:
+          path: kind
+          value: ServiceAccount
+      - isKind:
+          of: Secret
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: type
+          value: kubernetes.io/service-account-token
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: metadata.annotations["kubernetes.io/service-account.name"]
+          value: ut-upcloud-ccm-metrics-reader
+        documentSelector:
+          path: kind
+          value: Secret
+      - equal:
+          path: metadata.namespace
+          value: monitoring
+        documentSelector:
+          path: kind
+          value: Secret
+
+  - it: uses an explicit ServiceMonitor authorization and renders no reader for it
+    set:
+      metrics.serviceMonitor.enabled: true
+      metrics.serviceMonitor.authorization:
+        type: Bearer
+        credentials:
+          name: my-token
+          key: token
+    asserts:
+      - equal:
+          path: spec.endpoints[0].authorization.credentials.name
+          value: my-token
+        template: templates/servicemonitor.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/metrics-reader.yaml
+
+  - it: scrapes the PodMonitor with the chart's reader token by default
+    template: templates/podmonitor.yaml
+    set:
+      metrics.podMonitor.enabled: true
+    asserts:
+      - notExists:
+          path: spec.podMetricsEndpoints[0].bearerTokenSecret
+      - equal:
+          path: spec.podMetricsEndpoints[0].authorization.credentials.name
+          value: ut-upcloud-ccm-metrics-reader-token
+
+  - it: renders no reader when metrics.reader.create=false
+    set:
+      metrics.serviceMonitor.enabled: true
+      metrics.reader.create: false
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/metrics-reader.yaml
+      - notExists:
+          path: spec.endpoints[0].authorization
+        template: templates/servicemonitor.yaml

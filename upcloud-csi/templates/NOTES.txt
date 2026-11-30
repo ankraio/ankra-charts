@@ -64,7 +64,16 @@ NEXT STEPS
 NOTE: This release reuses the existing Secret "{{ .Values.credentials.existingSecret }}"
 in namespace {{ include "upcloud-csi.namespace" . }} for UpCloud API credentials.
 Make sure that Secret exists (the upcloud-ccm chart's default Secret name is
-"upcloud-ccm-credentials").
+"upcloud-ccm-credentials") and holds the
+{{- if include "upcloud-csi.useToken" . }} "{{ .Values.credentials.tokenKey | default "token" }}" key (token auth).
+{{- else }} "{{ .Values.credentials.usernameKey }}" and "{{ .Values.credentials.passwordKey }}" keys (password auth).
+{{- end }}
+{{- end }}
+{{- if not .Values.zone }}
+
+NOTE: `zone` is not set, so every node plugin runs in monolith mode and
+receives the UpCloud credentials to look its zone up. Set `zone` (for example
+--set zone=fi-hel1) to run the node plugins without any credentials.
 {{- end }}
 
 {{- if .Values.snapshotWebhook.enabled }}

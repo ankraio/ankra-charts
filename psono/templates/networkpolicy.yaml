@@ -1,0 +1,97 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $np := .Values.networkPolicy -}}
+
+{{- /* Peers allowed to reach every component: the ingress controller's
+namespace(s), this release's pods, optionally the whole namespace. */ -}}
+{{- $peers := list -}}
+{{- with $np.ingress.controllerNamespaces -}}
+{{- $peers = append $peers (dict "namespaceSelector" (dict "matchExpressions" (list (dict "key" "kubernetes.io/metadata.name" "operator" "In" "values" (uniq . | sortAlpha))))) -}}
+{{- end -}}
+{{- if $np.ingress.allowSameRelease -}}
+{{- $peers = append $peers (dict "podSelector" (dict "matchLabels" (include "psono.selectorLabels" . | fromYaml))) -}}
+{{- end -}}
+{{- if $np.ingress.allowSameNamespace -}}
+{{- $peers = append $peers (dict "podSelector" (dict)) -}}
+{{- end -}}
+
+{{- /* Server egress: DNS, the database, SMTP (when email is configured),
+HTTPS to public addresses, and whatever the user adds. */ -}}
+{{- $serverEgress := list -}}
+{{- if $np.egress.allowDns -}}
+{{- $dnsPeer := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" $np.egress.dnsNamespace)) -}}
+{{- $serverEgress = append $serverEgress (dict "to" (list $dnsPeer) "ports" (list (dict "protocol" "UDP" "port" 53) (dict "protocol" "TCP" "port" 53))) -}}
+{{- end -}}
+{{- if $np.egress.database.enabled -}}
+{{- $ports := list -}}
+{{- range $np.egress.database.ports }}{{ $ports = append $ports (dict "protocol" "TCP" "port" (int .)) }}{{ end -}}
+{{- $rule := dict "ports" $ports -}}
+{{- with $np.egress.database.to }}{{ $_ := set $rule "to" . }}{{ end -}}
+{{- $serverEgress = append $serverEgress $rule -}}
+{{- end -}}
+{{- $smtp := $np.egress.smtp.enabled -}}
+{{- if kindIs "invalid" $smtp -}}
+{{- $smtp = eq (include "psono.emailConfigured" .) "true" -}}
+{{- end -}}
+{{- if $smtp -}}
+{{- $ports := list -}}
+{{- range $np.egress.smtp.ports }}{{ $ports = append $ports (dict "protocol" "TCP" "port" (int .)) }}{{ end -}}
+{{- $rule := dict "ports" $ports -}}
+{{- with $np.egress.smtp.to }}{{ $_ := set $rule "to" . }}{{ end -}}
+{{- $serverEgress = append $serverEgress $rule -}}
+{{- end -}}
+{{- if $np.egress.https.enabled -}}
+{{- $ports := list -}}
+{{- range $np.egress.https.ports }}{{ $ports = append $ports (dict "protocol" "TCP" "port" (int .)) }}{{ end -}}
+{{- $ipBlock := dict "cidr" "0.0.0.0/0" -}}
+{{- with $np.egress.https.excludedCidrs }}{{ $_ := set $ipBlock "except" . }}{{ end -}}
+{{- $serverEgress = append $serverEgress (dict "to" (list (dict "ipBlock" $ipBlock)) "ports" $ports) -}}
+{{- end -}}
+{{- $serverEgress = concat $serverEgress $np.egress.extra -}}
+
+{{- $components := list -}}
+{{- if .Values.server.enabled -}}
+{{- $components = append $components (dict "name" (include "server.fullname" .) "labels" (include "server.labels" .) "selector" (include "server.selectorLabels" .) "port" 80 "egress" $serverEgress) -}}
+{{- end -}}
+{{- if .Values.webclient.enabled -}}
+{{- $components = append $components (dict "name" (include "webclient.fullname" .) "labels" (include "webclient.labels" .) "selector" (include "webclient.selectorLabels" .) "port" .Values.webclient.containerPort "egress" (list)) -}}
+{{- end -}}
+{{- if .Values.adminClient.enabled -}}
+{{- $components = append $components (dict "name" (include "adminClient.fullname" .) "labels" (include "adminClient.labels" .) "selector" (include "adminClient.selectorLabels" .) "port" .Values.adminClient.containerPort "egress" (list)) -}}
+{{- end -}}
+
+{{- range $index, $component := $components }}
+{{- with $component }}
+{{- $ingress := list -}}
+{{- if $peers -}}
+{{- $ingress = append $ingress (dict "from" $peers "ports" (list (dict "protocol" "TCP" "port" (int .port)))) -}}
+{{- end -}}
+{{- $ingress = concat $ingress $np.ingress.extra }}
+{{- if $index }}
+---
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- .labels | trim | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- .selector | trim | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  {{- if $ingress }}
+  ingress:
+    {{- toYaml $ingress | nindent 4 }}
+  {{- end }}
+  {{- if .egress }}
+  egress:
+    {{- toYaml .egress | nindent 4 }}
+  {{- else }}
+  egress: []
+  {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

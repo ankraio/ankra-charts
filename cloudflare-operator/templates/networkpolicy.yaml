@@ -14,12 +14,19 @@ spec:
     - Ingress
     - Egress
   ingress:
-    {{- /* kube-apiserver -> conversion webhook */}}
-    - from:
-        - namespaceSelector: {}
-      ports:
+    {{- /*
+      kube-apiserver -> conversion webhook. The apiserver is not a pod (host
+      network, or outside the cluster on managed Kubernetes), so a
+      namespaceSelector would not match it: the webhook port is open to any
+      source. It only serves TLS conversion requests.
+    */}}
+    - ports:
         - protocol: TCP
           port: webhook
+    {{- /* kubelet -> health/readiness probes (also from the node, not a pod). */}}
+    - ports:
+        - protocol: TCP
+          port: health
     {{- if .Values.metrics.enabled }}
     - from:
         - namespaceSelector: {}
@@ -42,12 +49,22 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    {{- /* kube-apiserver + Cloudflare API (HTTPS to anywhere); narrow with extraEgress if needed. */}}
+    {{- /*
+      kube-apiserver (443 behind the kubernetes Service, 6443 on the
+      endpoints most distributions use) and the Cloudflare API
+      (api.cloudflare.com:443). Cloudflare's addresses are not stable enough
+      to list, so this is HTTPS to anywhere except the link-local range that
+      holds the cloud metadata endpoint.
+    */}}
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
             except:
               - 169.254.0.0/16
+        - ipBlock:
+            cidr: ::/0
+            except:
+              - fe80::/10
       ports:
         - protocol: TCP
           port: 443

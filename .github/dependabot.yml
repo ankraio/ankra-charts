@@ -1,0 +1,69 @@
+# Keeps the commit-SHA pins in .github/workflows, the image base layers and the
+# image build dependencies fresh. Every GitHub Actions bump arrives as ONE
+# grouped pull request per week, rewritten to the new commit SHA with its
+# `# vX.Y.Z` comment, so the SHA pinning stays reviewable rather than rotting.
+#
+# Dependabot only opens pull requests; nothing merges on its own. A base-image
+# bump under images/<name>/ changes that image's source, so its image workflow
+# refuses to publish it under the existing tag: bump the Dockerfile's
+# `# image-revision` (or `# image-version`) in the same pull request.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci(deps)"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directories:
+      - "/images/checkov"
+      - "/images/claude-code-openai-wrapper"
+      - "/images/external-dns-webhook-proxy"
+      - "/images/trivy"
+      - "/images/upcloud-ccm"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(images)"
+    groups:
+      docker-base-images:
+        patterns:
+          - "*"
+
+  - package-ecosystem: gomod
+    directory: "/images/external-dns-webhook-proxy"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(external-dns-webhook-proxy)"
+    groups:
+      gomod:
+        patterns:
+          - "*"
+
+  - package-ecosystem: pip
+    directories:
+      - "/ci"
+      - "/images/checkov"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      pip:
+        patterns:
+          - "*"

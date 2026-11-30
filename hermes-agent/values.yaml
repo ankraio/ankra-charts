@@ -14,8 +14,22 @@ hardening:
   # Permit root, writable root filesystem, added capabilities, privilege
   # escalation, host namespaces or a mounted ServiceAccount token.
   allowPrivilegedRuntime: false
-  # Permit "*" in rbac.rules apiGroups/resources/verbs.
+  # Permit "*" in rbac.rules apiGroups/verbs, or a resource containing "*"
+  # (pods/*, */exec).
   allowWildcardRbac: false
+  # Permit rbac.rules that reach credentials or code execution beyond the
+  # agent's own pod: secrets (any verb), pods/exec, pods/attach,
+  # pods/portforward, pods/ephemeralcontainers, serviceaccounts/token,
+  # nodes/proxy, and the escalate, bind and impersonate verbs.
+  allowSensitiveRbac: false
+  # Permit rbac.clusterWide=true (a ClusterRole and ClusterRoleBinding).
+  allowClusterWideRbac: false
+  # Permit npm.packages entries and npx/bunx/pnpx/uvx MCP servers without an
+  # exact version (@latest, a range, or a bare package name).
+  allowUnpinnedPackages: false
+  # Permit an Ingress without ingress.tls. Set it when TLS ends at a load
+  # balancer in front of the ingress controller.
+  allowIngressWithoutTls: false
   # Permit egress to RFC1918 / carrier-grade-NAT ranges (cluster-internal
   # services, other tenants, private networks).
   allowClusterInternalEgress: false
@@ -28,8 +42,8 @@ image:
   registry: docker.io
   repository: nousresearch/hermes-agent
   # Tag is documentation; digest is what is pulled. Keep both in step.
-  tag: v2026.8.27
-  digest: sha256:e0df6adebddf29b91112aefc999d4aaf6846c9eb544faca5672a16a13590ff79
+  tag: v0.23.5
+  digest: sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -55,15 +69,23 @@ bootstrap:
   # When true, overwrite the persisted config/SOUL with Helm-rendered content.
   # When false, seed only if the file does not already exist in the volume.
   overwrite: true
-  # Consume bootstrap data from an externally managed ConfigMap instead of the
-  # chart-managed one.
+  # The chart renders config.yaml and SOUL.md into a Secret named
+  # <fullname>-config (a ConfigMap before 0.4.0): model config, config.raw and
+  # mcp.servers.*.headers/env often carry tokens. To supply the files yourself,
+  # name an existing Secret here (preferred) ...
+  existingSecret: ""
+  # ... or an existing ConfigMap. Only for content with no credentials in it:
+  # a ConfigMap is readable by anyone who can `get configmaps` in the namespace.
   existingConfigMap: ""
   configKey: config.yaml
   soulKey: SOUL.md
+  # Deprecated and ignored since 0.4.0: Hermes never read mcp.json from
+  # HERMES_HOME. MCP servers now go into config.yaml as mcp_servers.
   mcpKey: mcp.json
 
 config:
   # Raw YAML string rendered through tpl. Takes precedence over config.values.
+  # Rendered into the bootstrap Secret, not a ConfigMap.
   raw: ""
   # Partial Hermes config.yaml written to HERMES_HOME/config.yaml.
   values:
@@ -119,7 +141,19 @@ config:
     browser:
       inactivity_timeout: 120
       command_timeout: 30
+      # Since v0.22 this only covers remote/cloud browsers, not the Chromium
+      # the image ships; the NetworkPolicy is what keeps that one out of
+      # private networks.
       allow_private_urls: false
+      # The image ships its own Chromium, and Hermes adds --no-sandbox only
+      # when it runs as root or detects Docker, neither of which holds in this
+      # pod (uid 10000, containerd). Without it the browser does not start:
+      # Chromium's sandbox needs unprivileged user namespaces, which the
+      # RuntimeDefault seccomp profile blocks without CAP_SYS_ADMIN. The
+      # container (non-root, no added capabilities beyond the bootstrap set,
+      # read-only root, NetworkPolicy) is the boundary instead.
+      chromium_args:
+        - --no-sandbox
     compression:
       enabled: true
       threshold: 0.5
@@ -127,29 +161,38 @@ config:
       protect_last_n: 20
     security:
       redact_secrets: true
-      tirith_enabled: true
-      # Fail closed: if the policy engine errors, deny rather than proceed.
-      tirith_fail_open: false
+      # security.tirith_* was removed upstream in v0.22 (the tirith scanner is
+      # no longer bundled); Hermes drops those keys on its config migration.
 
 soul:
   text: ""
 
-# MCP servers the agent connects to. Rendered to mcp.json in HERMES_HOME and
-# seeded by the bootstrap init container exactly like config.yaml and SOUL.md,
-# so a server declared here is live on start and no `hermes mcp add` has to be
-# run inside the pod. Each entry is one server, keyed by the name its tools
+# MCP servers the agent connects to. Merged into config.yaml as mcp_servers
+# (the only place Hermes reads them; chart 0.3.x wrote an mcp.json the agent
+# never read) and seeded by the bootstrap init container, so a server declared
+# here is live on start and no `hermes mcp add` has to be run inside the pod.
+# With config.raw, put mcp_servers in config.raw instead. Each entry is one server, keyed by the name its tools
 # are namespaced under (`camoufox:browser_navigate`):
 #
 #   mcp:
 #     servers:
 #       camoufox:
 #         command: npx
-#         args: ["-y", "@playwright/mcp@latest", "--browser=firefox"]
+#         args: ["-y", "@playwright/mcp@0.0.86", "--browser=firefox"]
 #       some-remote:
 #         url: https://mcp.example.com/sse
 #
-# Entries are passed through as written, so any field the MCP schema accepts
-# (command, args, env, url, headers, enabled) works.
+# Entries are passed through as written, so any field Hermes accepts (command,
+# args, env, url, headers, enabled, timeout, ...) works. The rendered config
+# lands in the chart's bootstrap Secret (not a ConfigMap), because headers and
+# env often carry tokens. Better still, keep the token out of values entirely:
+# Hermes expands ${VAR} in MCP entries from the pod environment, so
+#   headers: {Authorization: "Bearer ${GITHUB_TOKEN}"}
+# with GITHUB_TOKEN in secrets.existingSecret never puts it in Git.
+#
+# A server started through npx, bunx, pnpx or uvx must name an exact package
+# version (@playwright/mcp@0.0.86, not @latest): the render refuses anything
+# else unless hardening.allowUnpinnedPackages=true.
 mcp:
   servers: {}
 
@@ -168,7 +211,6 @@ env:
   VISION_TOOLS_DEBUG: "false"
   MOA_TOOLS_DEBUG: "false"
   IMAGE_TOOLS_DEBUG: "false"
-  HERMES_HUMAN_DELAY_MODE: "off"
   GATEWAY_ALLOW_ALL_USERS: "false"
   WHATSAPP_ENABLED: "false"
 
@@ -206,12 +248,12 @@ externalSecret:
   annotations: {}
   labels: {}
 
+# Removed in 0.4.0. Operator mode rendered HermesTenant custom resources for a
+# controller that was never published, so nothing ever reconciled them. The
+# key stays so values written for 0.3.x still validate; enabled=true is
+# refused. Run one release per agent instead (values-examples/multi-tenant.yaml).
 operator:
   enabled: false
-  controllerClass: hermes.ai/default
-  installCustomResources: true
-  defaultChartValues: {}
-  tenants: []
 
 tenant:
   id: ""
@@ -261,6 +303,15 @@ persistence:
   # too late - it has to ship with the chart.
   keepOnUninstall: true
 
+# Since v0.22 the image installs catalog "default" plugins and on-demand
+# dependencies from the network at boot, before the gateway starts. Off by
+# default here, as it was in earlier images: it pulls code into a running pod.
+# The chart sets HERMES_DISABLE_LAZY_INSTALLS=1 unless this is true or
+# camofox.enabled is true (Camofox support is now a catalog plugin that is
+# installed on first boot when CAMOFOX_URL is set).
+lazyInstalls:
+  enabled: false
+
 # Extra Node packages installed into the persistent volume at startup.
 # Off by default: this pulls code from a public registry into a running pod.
 npm:
@@ -269,6 +320,8 @@ npm:
   # Block package lifecycle scripts (preinstall/postinstall) - the usual npm
   # supply-chain execution path.
   ignoreScripts: true
+  # Exact versions only (name@1.2.3, @scope/name@1.2.3); tags, ranges and bare
+  # names are refused unless hardening.allowUnpinnedPackages=true.
   packages: []
 
 browser:
@@ -276,11 +329,11 @@ browser:
     enabled: true
     mountPath: /dev/shm
     sizeLimit: 1Gi
-  # The agent's built-in browser toolset drives a Chromium over the DevTools
-  # Protocol and looks for one on http://127.0.0.1:9222. The image ships no
-  # browser binary, so out of the box that toolset is enabled with nothing
-  # behind it. This sidecar is that Chromium, in the pod, on exactly the
-  # address the toolset already probes - nothing else needs wiring.
+  # Since v0.22 the image ships its own Chromium and launches it on demand
+  # (see config.values.browser.chromium_args). This optional sidecar runs the
+  # browser in a separate container instead; when enabled the chart sets
+  # BROWSER_CDP_URL so the agent attaches to it over loopback rather than
+  # launching its own.
   #
   # Off by default: it is a second image, real memory under load, and a
   # browser is the widest attack surface an agent can be handed.
@@ -290,15 +343,27 @@ browser:
       registry: docker.io
       repository: chromedp/headless-shell
       # Tag is documentation; digest is what is pulled. Keep both in step.
+      # Pinned 2026-11-30: stable = Chromium 159.0.8154.34, multi-arch index
+      # (amd64, arm64). Nothing re-pins this automatically yet; refresh it
+      # with every chart release.
       tag: stable
-      digest: sha256:2d349b544a1ea6b5b5fd7c0fe99215ff662339c57407ee2e8c0a11af93516b04
+      digest: sha256:5bb2432d550896f4cb4266c367c48d82e6e2ed61f71ced68687bb175d62ce312
       pullPolicy: IfNotPresent
     # Loopback only. The pod shares a network namespace, so the agent reaches
     # the debugger while the cluster cannot.
     address: 127.0.0.1
     port: 9222
-    # Chromium's own sandbox needs privileges this chart does not grant, so the
-    # container is unprivileged, non-root and read-only instead.
+    # Why --no-sandbox: Chromium's sandbox needs either a setuid helper
+    # (headless-shell ships none, and allowPrivilegeEscalation is false) or
+    # unprivileged user namespaces, which the RuntimeDefault seccomp profile
+    # blocks for a container without CAP_SYS_ADMIN. Granting either would
+    # weaken the container far more than the sandbox adds. So the renderer
+    # runs unsandboxed and the container is the boundary instead: non-root,
+    # no capabilities, read-only root, RuntimeDefault seccomp, DevTools on
+    # loopback only, and the pod's NetworkPolicy. A renderer exploit lands as
+    # uid 10000 in this container, which shares the pod's network namespace
+    # and its /tmp and /dev/shm volumes with the agent, so treat the browser
+    # as running with the agent's network reach.
     extraArgs:
       - --no-sandbox
       - --disable-dev-shm-usage
@@ -337,7 +402,13 @@ camofox:
     # Upstream (jo-inc/camofox-browser, MIT) publishes no image; this one is
     # built from their pinned tag by .github/workflows/charts-camofox-image.yml.
     # Tag is documentation; digest is what is pulled. Keep both in step.
-    tag: v1.13.1
+    #
+    # No build has been published yet, so the digest is empty and enabling
+    # the sidecar is refused under hardening until one is pinned (or
+    # hardening.allowMutableImageTag=true). v1.19.0 is the upstream release
+    # this chart targets: it is the first to build natively for amd64 and
+    # arm64 and to run as a non-root user.
+    tag: v1.19.0
     digest: ""
     pullPolicy: IfNotPresent
   # The control API port, and what CAMOFOX_URL points at.
@@ -365,13 +436,16 @@ camofox:
       memory: 512Mi
     limits:
       memory: 2Gi
-  # Weaker than the agent's own securityContext, deliberately and explicitly:
-  # upstream bakes the Camoufox bundle into /root/.cache/camoufox and sets no
-  # USER, and Firefox wants a writable profile directory. Pinning
-  # runAsUser/runAsNonRoot/readOnlyRootFilesystem without exercising the built
-  # image ships a CrashLoopBackOff, so they are left out until the published
-  # image has been run. Add them in your own values once you have.
+  # Upstream v1.19.0 runs as uid 1000 ("camofox") with primary group 0, keeps
+  # the browser in /opt/camoufox-cache (read-only at runtime) and writes its
+  # profiles, cookies and traces under HOME=/home/camofox. The root filesystem
+  # stays writable for now: readOnlyRootFilesystem needs an emptyDir over
+  # /home/camofox, to be verified against the first published image. Running
+  # as root is refused under hardening (hardening.allowPrivilegedRuntime).
   securityContext:
+    runAsNonRoot: true
+    runAsUser: 1000
+    runAsGroup: 0
     allowPrivilegeEscalation: false
     privileged: false
     capabilities:

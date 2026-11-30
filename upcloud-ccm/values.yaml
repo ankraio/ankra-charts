@@ -28,30 +28,56 @@ images:
   ccm:
     # -- Registry the CCM image is pulled from (overridden by `global.imageRegistry`).
     registry: ghcr.io
-    # -- Repository within the registry.
-    repository: upcloudltd/cloud-controller-manager
-    # -- Tag. Empty string falls back to `.Chart.AppVersion`.
-    tag: ""
+    # -- Repository within the registry. The default is Ankra's build of
+    # upstream v1.2.3 (`images/upcloud-ccm` in ankraio/ankra-charts), signed
+    # with cosign by that repository's workflow. It carries the
+    # `loadBalancerBackendAddressSource` patch, the load balancer convergence
+    # fix for PLA-945 (a load balancer that forwarded nothing for 43 minutes),
+    # and dependency raises for grpc (CVE-2026-33186) and golang.org/x/crypto
+    # (CVE-2026-56854) that stock v1.2.3 ships unfixed.
+    #
+    # To run stock upstream instead, set `repository:
+    # upcloudltd/cloud-controller-manager`, `tag: v1.2.3` and `digest: ""`
+    # (or the stock digest). Stock ignores
+    # `ccmConfig.loadBalancerBackendAddressSource`, so the chart refuses to
+    # render stock with `private-network`.
+    repository: ankraio/images/upcloud-cloud-controller-manager
+    # -- Tag, used only when `digest` is empty. Empty string falls back to
+    # `.Chart.AppVersion`.
+    tag: "v1.2.3-ankra.6"
     # -- Image digest (sha256:...). When set, takes precedence over `tag`
     # and yields `registry/repository@sha256:...`. Recommended for production.
-    digest: "sha256:06143ab7798bdd1d432eb8edfeacd4a5e2bbc4c99f2cb129d541fd05f6143768"
+    # The default is the multi-arch (amd64/arm64) index of `v1.2.3-ankra.6`.
+    digest: "sha256:f2cc871ea170395f9f1c73b7c66d004df08ab2e6f7c4246591211fad82401d8d"
     # -- `IfNotPresent`, `Always`, or `Never`.
     pullPolicy: IfNotPresent
 
 credentials:
-  # -- Render a Secret with the supplied `username` / `password`.
-  # Mutually exclusive with `existingSecret`.
+  # -- Render a Secret from the values below. Mutually exclusive with
+  # `existingSecret`. Supply either `token` or both `username` and
+  # `password`.
   create: true
   # -- Reference an externally-managed Secret (e.g. one created by
-  # External Secrets Operator or shared with the upcloud-csi chart).
+  # External Secrets Operator or shared with the upcloud-csi chart). The
+  # chart reads `tokenKey`, `usernameKey` and `passwordKey` from it, each
+  # optional: a Secret holding only a token, or only a username and
+  # password, both work. When a token is present the controller uses it and
+  # ignores the username and password.
   existingSecret: ""
+  # -- UpCloud API token (bearer auth). Preferred over a username and
+  # password: a token can be scoped and revoked on its own. When set, the
+  # username and password are not needed. See the README for a
+  # least-privilege sub-account.
+  token: ""
+  # -- Secret key holding the UpCloud API token.
+  tokenKey: token
   # -- Secret key holding the UpCloud API username.
   usernameKey: username
   # -- Secret key holding the UpCloud API password.
   passwordKey: password
-  # -- UpCloud API username. Required when `create: true`.
+  # -- UpCloud API username. With `create: true`, required unless `token` is set.
   username: ""
-  # -- UpCloud API password. Required when `create: true`.
+  # -- UpCloud API password. With `create: true`, required unless `token` is set.
   password: ""
 
 ccmConfig:
@@ -74,8 +100,9 @@ ccmConfig:
   # across zones, say) as the node IP: with the default every member is
   # unreachable, and because the API accepts them the Service reports success
   # and then serves nothing.
-  # Requires a CCM build carrying the backend-address-source patch; the
-  # stock upstream image ignores this key.
+  # Requires a CCM build carrying the backend-address-source patch (the
+  # default image does); the stock upstream image ignores this key, so the
+  # chart fails to render `private-network` with a stock repository.
   loadBalancerBackendAddressSource: node-internal-ip
   # -- Restrict the nodes the CCM manages, and the nodes enrolled as
   # LoadBalancer backends, to those matching this selector. Same shape as a
@@ -233,6 +260,26 @@ metrics:
   # probe and crash-loop the pod. `0.0.0.0` is also switched on automatically
   # when `serviceMonitor.enabled` is true so Prometheus can scrape.
   bindAddress: "0.0.0.0"
+  # -- Delegated authentication and authorisation for the secure port. The
+  # CCM checks every request to `/metrics` with a TokenReview and a
+  # SubjectAccessReview against the apiserver (only `/healthz`, `/readyz`
+  # and `/livez` are always allowed), and reads the requestheader client CA
+  # from `kube-system/extension-apiserver-authentication`. With `rbac.create`
+  # and `metrics.enabled`, the chart binds the CCM ServiceAccount to
+  # `system:auth-delegator` and to `extension-apiserver-authentication-reader`
+  # in kube-system, which is what that needs. Without them every scrape is
+  # refused.
+  authDelegation:
+    enabled: true
+  # -- A dedicated identity for Prometheus to scrape with. When a
+  # ServiceMonitor or PodMonitor is enabled (and `rbac.create`), the chart
+  # renders a ServiceAccount allowed only `get` on the `/metrics` URL, a
+  # token Secret for it in each monitor's namespace, and points the
+  # monitor's `authorization` at that Secret. Set `create: false` and supply
+  # `serviceMonitor.authorization` / `podMonitor.bearerTokenSecret` to use
+  # your own.
+  reader:
+    create: true
   service:
     # -- Render a headless Service so Prometheus can discover the pods.
     # Auto-enabled when `serviceMonitor.enabled` is true.
@@ -247,6 +294,13 @@ metrics:
     labels: {}
     relabelings: []
     metricRelabelings: []
+    # -- Prometheus Operator `authorization` block for the endpoint, e.g.
+    # `{type: Bearer, credentials: {name: my-token, key: token}}`. Empty uses
+    # the chart's metrics reader (`metrics.reader.create`). The deprecated
+    # `bearerTokenFile` is no longer rendered: it reads a file from the
+    # Prometheus pod and is refused when Prometheus denies arbitrary file
+    # access through ServiceMonitors.
+    authorization: {}
     # -- The CCM uses a self-signed cert on its secure port.
     tlsConfig:
       insecureSkipVerify: true
@@ -261,10 +315,13 @@ metrics:
     labels: {}
     relabelings: []
     metricRelabelings: []
-    # -- Optional bearer-token Secret for the HTTPS metrics endpoint. Leave
-    # `name` empty to scrape without a token. PodMonitor (unlike ServiceMonitor)
-    # cannot read the projected SA token file, so supply a Secret here if the
-    # secure port rejects anonymous scrapes.
+    # -- Prometheus Operator `authorization` block for the endpoint. Empty
+    # uses `bearerTokenSecret` below when it names a Secret, otherwise the
+    # chart's metrics reader (`metrics.reader.create`).
+    authorization: {}
+    # -- Bearer-token Secret for the HTTPS metrics endpoint (kept for
+    # compatibility; `authorization` is the current field). Leave `name`
+    # empty to use the chart's metrics reader.
     bearerTokenSecret: {}
       # name: ccm-metrics-token
       # key: token
@@ -321,6 +378,9 @@ tests:
     registry: docker.io
     repository: alpine/k8s
     tag: 1.31.13
+    # -- Multi-arch index digest of `alpine/k8s:1.31.13`. When set the image
+    # renders as `repository:tag@digest` and the digest is what is pulled.
+    digest: "sha256:7a319b15cfc99c9aaa27ec9891d6b4ca24632b795908591c7b0ba89b03549e0a"
     pullPolicy: IfNotPresent
   resources:
     requests:

@@ -1,0 +1,167 @@
+suite: networkpolicy
+templates:
+  - templates/networkpolicy.yaml
+release:
+  name: psono
+  namespace: psono
+set:
+  base_url: https://psono.example.com
+  domain: example.com
+tests:
+  - it: renders a policy for the server and the web client by default
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: metadata.name
+          value: psono-server
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: psono-webclient
+        documentIndex: 1
+
+  - it: adds the admin client's policy when it is enabled
+    set:
+      adminClient.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: metadata.name
+          value: psono-admin
+        documentIndex: 2
+
+  - it: renders nothing when disabled
+    set:
+      networkPolicy.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: admits the ingress controller namespace and this release on the server port
+    documentIndex: 0
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchExpressions[0].values
+          value:
+            - traefik
+      - equal:
+          path: spec.ingress[0].from[1].podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: psono
+            app.kubernetes.io/instance: psono
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - protocol: TCP
+              port: 80
+
+  - it: admits the web client on its container port and denies it all egress
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.ingress[0].ports
+          value:
+            - protocol: TCP
+              port: 8080
+      - equal:
+          path: spec.policyTypes
+          value:
+            - Ingress
+            - Egress
+      - equal:
+          path: spec.egress
+          value: []
+
+  - it: lets the server reach DNS, the database port and public HTTPS only
+    documentIndex: 0
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[0].to[0].namespaceSelector.matchLabels
+          value:
+            kubernetes.io/metadata.name: kube-system
+      - equal:
+          path: spec.egress[1].ports
+          value:
+            - protocol: TCP
+              port: 5432
+      - notExists:
+          path: spec.egress[1].to
+      - equal:
+          path: spec.egress[2].to[0].ipBlock.cidr
+          value: 0.0.0.0/0
+      - contains:
+          path: spec.egress[2].to[0].ipBlock.except
+          content: 169.254.0.0/16
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - protocol: TCP
+              port: 443
+
+  - it: opens SMTP once email is configured
+    documentIndex: 0
+    set:
+      server.email_secret_name: psono-email-secret
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 4
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - protocol: TCP
+              port: 25
+            - protocol: TCP
+              port: 465
+            - protocol: TCP
+              port: 587
+
+  - it: narrows the database rule to the given peers
+    documentIndex: 0
+    set:
+      networkPolicy.egress.database.to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: databases
+    asserts:
+      - equal:
+          path: spec.egress[1].to[0].namespaceSelector.matchLabels
+          value:
+            kubernetes.io/metadata.name: databases
+
+  - it: takes other controller namespaces and raw extra rules
+    documentIndex: 0
+    set:
+      networkPolicy.ingress.controllerNamespaces:
+        - kube-system
+        - ingress-nginx
+      networkPolicy.ingress.extra:
+        - from:
+            - ipBlock:
+                cidr: 192.0.2.0/24
+      networkPolicy.egress.extra:
+        - to:
+            - ipBlock:
+                cidr: 198.51.100.10/32
+          ports:
+            - protocol: TCP
+              port: 6379
+    asserts:
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchExpressions[0].values
+          value:
+            - ingress-nginx
+            - kube-system
+      - equal:
+          path: spec.ingress[1].from[0].ipBlock.cidr
+          value: 192.0.2.0/24
+      - equal:
+          path: spec.egress[3].ports[0].port
+          value: 6379

@@ -1,5 +1,7 @@
-{{- /* Vendored from the upstream v4.17.0 driver.yaml and
-       snapshot-controller.yaml RBAC blocks. */ -}}
+{{- /* Vendored from the upstream v4.22.0 driver.yaml and
+       snapshot-controller.yaml RBAC blocks, plus the read-only
+       volumeattributesclasses rule that external-resizer v2.2's own RBAC
+       carries (upstream DigitalOcean's manifest omits it). */ -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -169,6 +171,9 @@ rules:
   - apiGroups: [""]
     resources: ["events"]
     verbs: ["list", "watch", "create", "update", "patch"]
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["volumeattributesclasses"]
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

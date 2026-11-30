@@ -6,6 +6,11 @@ without their own backup tooling (e.g. databases, MinIO).
 
 The Job runs as the `snapshot-cronjob` ServiceAccount and only has rights
 to `get/list pvcs` and `create/list/delete volumesnapshots` (see RBAC below).
+
+Rotation never runs ahead of a good snapshot: a PVC's older snapshots are
+deleted only once the snapshot this run took for it is readyToUse, and only
+beyond the newest `retentionCount` READY ones. A failing PVC is logged and
+counted, the run continues with the rest, and the Job exits non-zero.
 */}}
 ---
 apiVersion: v1
@@ -92,7 +97,7 @@ spec:
               type: RuntimeDefault
           containers:
             - name: snapshot
-              image: "{{ .Values.snapshotCronJob.image.registry }}/{{ .Values.snapshotCronJob.image.repository }}:{{ .Values.snapshotCronJob.image.tag }}"
+              image: {{ include "upcloud-csi.image" (dict "image" .Values.snapshotCronJob.image "context" .) }}
               imagePullPolicy: {{ .Values.snapshotCronJob.image.pullPolicy }}
               securityContext:
                 allowPrivilegeEscalation: false
@@ -105,63 +110,160 @@ spec:
                   value: {{ .Values.snapshotCronJob.pvcLabelSelector | quote }}
                 - name: NAMESPACE_LABEL_SELECTOR
                   value: {{ .Values.snapshotCronJob.namespaceLabelSelector | quote }}
+                - name: STORAGE_CLASSES
+                  value: {{ include "upcloud-csi.snapshotCronJobStorageClasses" . | quote }}
                 - name: SNAPSHOT_CLASS
                   value: {{ .Values.snapshotCronJob.snapshotClass | quote }}
                 - name: RETENTION_COUNT
                   value: {{ .Values.snapshotCronJob.retentionCount | quote }}
+                - name: READY_TIMEOUT_SECONDS
+                  value: {{ .Values.snapshotCronJob.readyTimeoutSeconds | default 600 | quote }}
                 - name: DRY_RUN
                   value: {{ .Values.snapshotCronJob.dryRun | quote }}
+                - name: CREATED_BY
+                  value: {{ printf "%s-snapshot" (include "upcloud-csi.fullname" .) | quote }}
+                # A container restart (restartPolicy OnFailure) re-runs the
+                # script inside the same Job: snapshots already taken by this
+                # Job are reused instead of taken again.
+                - name: JOB_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['batch.kubernetes.io/job-name']
               command:
                 - /bin/sh
                 - -c
                 - |
-                  set -eu
+                  # No `set -e`: one PVC that fails must not stop the others.
+                  # Every failure is counted and the run exits non-zero at the
+                  # end, so the Job still reports it.
+                  set -u
                   ts="$(date -u +%Y%m%d-%H%M%S)"
-                  ns_filter=""
+                  run="${JOB_NAME:-manual-$ts}"
+                  failures=0
+                  fail() { echo "ERROR: $*" >&2; failures=$((failures + 1)); }
+
+                  # Label values are at most 63 characters. Longer PVC names
+                  # keep a 52-character prefix plus a 10-character hash of the
+                  # full name, so two long names never share a rotation set.
+                  pvc_key() {
+                    if [ "${#1}" -le 63 ]; then
+                      printf '%s' "$1"
+                    else
+                      printf '%.52s-%s' "$1" "$(printf '%s' "$1" | sha256sum | cut -c1-10)"
+                    fi
+                  }
+
                   if [ -n "$NAMESPACE_LABEL_SELECTOR" ]; then
-                    ns_filter="$(kubectl get ns -l $NAMESPACE_LABEL_SELECTOR -o jsonpath='{.items[*].metadata.name}')"
+                    namespaces="$(kubectl get ns -l "$NAMESPACE_LABEL_SELECTOR" -o jsonpath='{.items[*].metadata.name}')" || exit 1
                   else
-                    ns_filter="$(kubectl get ns -o jsonpath='{.items[*].metadata.name}')"
+                    namespaces="$(kubectl get ns -o jsonpath='{.items[*].metadata.name}')" || exit 1
                   fi
-                  echo "Namespaces in scope: $ns_filter"
-                  for ns in $ns_filter; do
-                    pvcs="$(kubectl -n "$ns" get pvc ${PVC_LABEL_SELECTOR:+-l $PVC_LABEL_SELECTOR} \
-                      -o jsonpath='{range .items[?(@.spec.storageClassName)]}{.spec.storageClassName}{"|"}{.metadata.name}{"\n"}{end}' \
-                      | grep '^upcloud-block-storage-' | awk -F'|' '{print $2}')"
+                  echo "Namespaces in scope: $namespaces"
+                  echo "StorageClasses in scope: $STORAGE_CLASSES"
+
+                  # Phase 1: take one snapshot per PVC (or reuse the one this
+                  # Job already took). Records "ns pvc key snapshot" lines.
+                  taken=""
+                  for ns in $namespaces; do
+                    if ! list="$(kubectl -n "$ns" get pvc ${PVC_LABEL_SELECTOR:+-l "$PVC_LABEL_SELECTOR"} \
+                      -o jsonpath='{range .items[?(@.spec.storageClassName)]}{.spec.storageClassName}{"|"}{.metadata.name}{"\n"}{end}')"; then
+                      fail "listing PVCs in $ns"
+                      continue
+                    fi
+                    pvcs="$(printf '%s\n' "$list" | awk -F'|' -v scs="$STORAGE_CLASSES" \
+                      'BEGIN { n = split(scs, a, " "); for (i = 1; i <= n; i++) ok[a[i]] = 1 } ($1 in ok) { print $2 }')"
                     for pvc in $pvcs; do
-                      name="upcloud-snap-${pvc}-${ts}"
+                      key="$(pvc_key "$pvc")"
+                      sel="app.kubernetes.io/created-by=$CREATED_BY,upcloud-csi.ankra.io/source-pvc=$key"
+                      name="upcloud-snap-$key-$ts"
                       if [ "$DRY_RUN" = "true" ]; then
                         echo "[dry-run] would snapshot $ns/$pvc -> $name"
                         continue
                       fi
+                      existing="$(kubectl -n "$ns" get volumesnapshot -l "$sel,upcloud-csi.ankra.io/run=$run" \
+                        -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)"
+                      if [ -n "$existing" ]; then
+                        echo "Reusing $ns/$existing, taken earlier by this Job for $pvc"
+                        taken="$taken$ns $pvc $key $existing
+                  "
+                        continue
+                      fi
                       echo "Snapshotting $ns/$pvc -> $name"
-                      cat <<EOF | kubectl apply -f -
+                      if cat <<EOF | kubectl create -f -
                   apiVersion: snapshot.storage.k8s.io/v1
                   kind: VolumeSnapshot
                   metadata:
                     name: $name
                     namespace: $ns
                     labels:
-                      app.kubernetes.io/created-by: {{ include "upcloud-csi.fullname" . }}-snapshot
-                      upcloud-csi.ankra.io/source-pvc: "$pvc"
+                      app.kubernetes.io/created-by: $CREATED_BY
+                      upcloud-csi.ankra.io/source-pvc: "$key"
+                      upcloud-csi.ankra.io/run: "$run"
+                    annotations:
+                      upcloud-csi.ankra.io/source-pvc-name: "$pvc"
                   spec:
                     volumeSnapshotClassName: $SNAPSHOT_CLASS
                     source:
                       persistentVolumeClaimName: $pvc
                   EOF
-                      if [ "$RETENTION_COUNT" -gt 0 ]; then
-                        old="$(kubectl -n "$ns" get volumesnapshot \
-                          -l app.kubernetes.io/created-by={{ include "upcloud-csi.fullname" . }}-snapshot,upcloud-csi.ankra.io/source-pvc=$pvc \
-                          --sort-by=.metadata.creationTimestamp \
-                          -o jsonpath='{.items[*].metadata.name}' | tr ' ' '\n' \
-                          | head -n -"$RETENTION_COUNT")"
-                        for snap in $old; do
-                          echo "Rotating out $ns/$snap (pvc=$pvc)"
-                          kubectl -n "$ns" delete volumesnapshot "$snap"
-                        done
+                      then
+                        taken="$taken$ns $pvc $key $name
+                  "
+                      else
+                        fail "creating snapshot $ns/$name for $pvc"
                       fi
                     done
                   done
+
+                  # Phase 2: wait, against one shared deadline, for every new
+                  # snapshot to become readyToUse. Phase 3: rotate only the
+                  # PVCs whose new snapshot is ready, keeping the newest
+                  # RETENTION_COUNT ready snapshots and everything newer than
+                  # the oldest of them. A PVC with fewer ready snapshots than
+                  # that loses nothing.
+                  deadline=$(( $(date +%s) + READY_TIMEOUT_SECONDS ))
+                  while read -r ns pvc key snap <&3; do
+                    [ -n "$snap" ] || continue
+                    state=""
+                    while :; do
+                      ready="$(kubectl -n "$ns" get volumesnapshot "$snap" -o jsonpath='{.status.readyToUse}' 2>/dev/null || true)"
+                      if [ "$ready" = "true" ]; then state=ready; break; fi
+                      err="$(kubectl -n "$ns" get volumesnapshot "$snap" -o jsonpath='{.status.error.message}' 2>/dev/null || true)"
+                      if [ -n "$err" ]; then state="error: $err"; break; fi
+                      if [ "$(date +%s)" -ge "$deadline" ]; then state="not ready after ${READY_TIMEOUT_SECONDS}s"; break; fi
+                      sleep 5
+                    done
+                    if [ "$state" != "ready" ]; then
+                      fail "$ns/$snap ($pvc) $state; keeping every older snapshot"
+                      continue
+                    fi
+                    echo "$ns/$snap ($pvc) is ready"
+                    [ "$RETENTION_COUNT" -gt 0 ] || continue
+                    sel="app.kubernetes.io/created-by=$CREATED_BY,upcloud-csi.ankra.io/source-pvc=$key"
+                    if ! all="$(kubectl -n "$ns" get volumesnapshot -l "$sel" --sort-by=.metadata.creationTimestamp \
+                      -o jsonpath='{range .items[*]}{.metadata.name}{"|"}{.status.readyToUse}{"\n"}{end}')"; then
+                      fail "listing snapshots of $ns/$pvc for rotation"
+                      continue
+                    fi
+                    old="$(printf '%s\n' "$all" | awk -F'|' -v keep="$RETENTION_COUNT" '
+                      NF { name[++n] = $1; ready[n] = $2 }
+                      END {
+                        kept = 0; cut = 0
+                        for (i = n; i >= 1; i--) if (ready[i] == "true" && ++kept == keep) { cut = i; break }
+                        for (i = 1; i < cut; i++) print name[i]
+                      }')"
+                    for old_snap in $old; do
+                      echo "Rotating out $ns/$old_snap (pvc=$pvc)"
+                      kubectl -n "$ns" delete volumesnapshot "$old_snap" || fail "deleting $ns/$old_snap"
+                    done
+                  done 3<<EOF
+                  $taken
+                  EOF
+                  if [ "$failures" -gt 0 ]; then
+                    echo "Finished with $failures failure(s); see the ERROR lines above." >&2
+                    exit 1
+                  fi
+                  echo "Finished without failures."
               resources:
                 {{- toYaml .Values.snapshotCronJob.resources | nindent 16 }}
 {{- end }}

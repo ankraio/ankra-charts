@@ -38,7 +38,17 @@
         "allowPrivilegedRuntime": {
           "type": "boolean"
         },
+        "allowUnauthenticatedAccess": {
+          "type": "boolean"
+        },
         "allowUnauthenticatedIngress": {
+          "type": "boolean",
+          "description": "Deprecated alias of allowUnauthenticatedAccess."
+        },
+        "allowIngressWithoutTls": {
+          "type": "boolean"
+        },
+        "allowSessionModeExposure": {
           "type": "boolean"
         },
         "allowWildcardCors": {

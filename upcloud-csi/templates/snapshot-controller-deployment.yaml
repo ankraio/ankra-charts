@@ -1,6 +1,6 @@
 {{- if .Values.snapshotController.enabled -}}
 {{/*
-Snapshot Controller - vendored from UpCloud CSI v1.5.1 setup-upcloud-csi.yaml.
+Snapshot Controller - vendored from UpCloud CSI v1.5.2 setup-upcloud-csi.yaml.
 External snapshot-controller that watches VolumeSnapshot resources and
 drives snapshot creation via the CSI driver. From v8.7 it also serves
 VolumeGroupSnapshots when their CRDs exist; without them it logs a warning
@@ -37,7 +37,7 @@ spec:
         {{- include "upcloud-csi.snapshotControllerSelectorLabels" . | nindent 8 }}
     spec:
       {{- include "upcloud-csi.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ .Values.serviceAccount.controllerName }}
+      serviceAccountName: {{ .Values.serviceAccount.snapshotControllerName | default "csi-upcloud-snapshot-controller-sa" }}
       automountServiceAccountToken: true
       priorityClassName: {{ .Values.snapshotController.priorityClassName }}
       {{- with .Values.runtimeClassName }}

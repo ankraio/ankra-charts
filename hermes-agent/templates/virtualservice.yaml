@@ -1,4 +1,3 @@
-{{- if not .Values.operator.enabled }}
 {{- if .Values.virtualService.enabled }}
 {{- if eq (len .Values.virtualService.hosts) 0 }}
 {{- fail "virtualService.enabled=true requires at least one entry in virtualService.hosts" }}
@@ -23,5 +22,4 @@ spec:
             port:
               number: {{ default (include "hermes-agent.primaryServicePortNumber" .) .Values.virtualService.servicePortNumber }}
       timeout: {{ .Values.virtualService.timeout | quote }}
-{{- end }}
 {{- end }}

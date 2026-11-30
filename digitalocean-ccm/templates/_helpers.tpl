@@ -145,3 +145,16 @@ Replica-count validation, only relevant to the Deployment.
 {{- fail "replicaCount > 1 requires leaderElect=true." }}
 {{- end }}
 {{- end }}
+
+{{/*
+Render a probe from its values block (minus `enabled`), pointing an httpGet
+probe without an explicit port at `securePort`.
+Usage: {{ include "digitalocean-ccm.probe" (dict "probe" .Values.livenessProbe "port" .Values.securePort) }}
+*/}}
+{{- define "digitalocean-ccm.probe" -}}
+{{- $probe := omit (deepCopy .probe) "enabled" -}}
+{{- if and (hasKey $probe "httpGet") (not (hasKey $probe.httpGet "port")) -}}
+{{- $_ := set $probe.httpGet "port" (int .port) -}}
+{{- end -}}
+{{- toYaml $probe -}}
+{{- end }}
