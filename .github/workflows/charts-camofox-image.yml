@@ -57,8 +57,8 @@ permissions:
 env:
   IMAGE: ghcr.io/ankraio/images/camofox-browser
   UPSTREAM_REPO: jo-inc/camofox-browser
-  DEFAULT_UPSTREAM_TAG: v1.13.1
-  DEFAULT_UPSTREAM_COMMIT: af3a2505fc3853e976ad261b2ca0cfc445054d33
+  DEFAULT_UPSTREAM_TAG: v1.19.0
+  DEFAULT_UPSTREAM_COMMIT: 31376c27db94204ffdc635ae71a7f61328e91a5e
 
 jobs:
   build-push:

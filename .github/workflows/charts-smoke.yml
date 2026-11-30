@@ -149,9 +149,12 @@ jobs:
 
       - name: The agent process must not be root
         run: |
-          # No `set -e`: the probe is expected to come back empty while
-          # s6-overlay is still bringing the service up, and aborting on the
-          # first miss is what made this step fail on a pod that was fine.
+          # No errexit: the probe is expected to come back empty (and kubectl
+          # exec to exit non-zero) while s6-overlay is still bringing the
+          # service up, and aborting on the first miss is what made this step
+          # fail on a pod that was fine. Actions runs `bash -e`, so leaving
+          # `set -e` out is not enough; it has to be switched off.
+          set +e
           set -uo pipefail
           pod="$(kubectl -n hermes get pods -l app.kubernetes.io/name=hermes-agent -o name | head -1)"
           # Not `id -u`: kubectl exec starts a new process as the container
