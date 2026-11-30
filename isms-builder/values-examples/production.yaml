@@ -21,6 +21,22 @@ storage:
     name: isms_builder
     user: isms
     ssl: true
+    # The server verifies the database certificate; CloudNativePG signs it
+    # with its own CA, published in the <cluster>-ca Secret.
+    sslCaFile: /etc/isms-db-ca/ca.crt
+
+extraVolumes:
+  - name: db-ca
+    secret:
+      secretName: isms-postgresql-ca
+      items:
+        - key: ca.crt
+          path: ca.crt
+
+extraVolumeMounts:
+  - name: db-ca
+    mountPath: /etc/isms-db-ca
+    readOnly: true
 
 server:
   # The app builds links to itself (acknowledgement QR codes, e-mail links)

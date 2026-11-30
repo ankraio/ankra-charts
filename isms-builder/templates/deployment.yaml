@@ -68,9 +68,17 @@ spec:
           # convenience this chart has no use for: fsGroup already owns the
           # volume, so the server starts directly as the isms user and the pod
           # never runs as root. The server creates its own data subdirectories.
+          # The one entrypoint step kept is the copy of the demo bundles into
+          # an empty data volume (never over existing ones), without which the
+          # first-login "choose demo language or start empty" dialog fails.
           command:
-            - node
-            - server/index.js
+            - /bin/sh
+            - -c
+            - |
+              if [ -d /app/demo-bundles-seed ] && [ ! -d /app/data/demo-bundles ]; then
+                cp -r /app/demo-bundles-seed /app/data/demo-bundles
+              fi
+              exec node server/index.js
           env:
             - name: NODE_ENV
               value: production
@@ -94,13 +102,21 @@ spec:
             {{- if .Values.storage.database.ssl }}
             - name: DB_SSL
               value: "true"
+            {{- with .Values.storage.database.sslCaFile }}
+            - name: DB_SSL_CA
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if eq (toString .Values.storage.database.sslRejectUnauthorized) "false" }}
+            - name: DB_SSL_REJECT_UNAUTHORIZED
+              value: "false"
+            {{- end }}
             {{- end }}
             {{- end }}
             {{- with .Values.server.publicUrl }}
             - name: PUBLIC_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.server.trustProxy }}
+            {{- with (.Values.server.trustProxy | toString | default (ternary "1" "" .Values.ingress.enabled)) }}
             - name: TRUST_PROXY
               value: {{ . | quote }}
             {{- end }}

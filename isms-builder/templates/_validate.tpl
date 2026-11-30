@@ -23,6 +23,18 @@ well-known development default, which makes every session forgeable.
 {{- if and (not (include "isms-builder.secretManagedExternally" .)) (not (has "JWT_SECRET" $inlineSecretKeys)) -}}
 {{- fail "a JWT_SECRET is required - it signs every login token: set secrets.existingSecret, enable externalSecret, or supply secrets.JWT_SECRET." -}}
 {{- end -}}
+{{/*
+Since upstream 1.84 the server refuses to start in production (always the case
+in the image) with a JWT_SECRET shorter than 32 characters or one that looks
+like a placeholder. Only an inline value can be checked at render time; a
+Secret the chart does not render is checked by the server at start-up.
+*/}}
+{{- if has "JWT_SECRET" $inlineSecretKeys -}}
+{{- $jwtSecret := index .Values.secrets "JWT_SECRET" | toString | trim -}}
+{{- if lt (len $jwtSecret) 32 -}}
+{{- fail (printf "secrets.JWT_SECRET is %d characters; the server refuses to start with fewer than 32 (openssl rand -hex 32)." (len $jwtSecret)) -}}
+{{- end -}}
+{{- end -}}
 {{- if include "isms-builder.usesSqlDatabase" . -}}
 {{- if not .Values.storage.database.host -}}
 {{- fail (printf "storage.backend=%s requires storage.database.host." .Values.storage.backend) -}}
@@ -96,6 +108,16 @@ two would silently diverge. Not waivable - it does not work.
 {{- if eq (.Values.serviceAccount.automountServiceAccountToken | toString) "true" -}}
 {{- fail "serviceAccount.automountServiceAccountToken must be false: the server does not call the Kubernetes API, and a mounted token is a ready-made privilege escalation path (waive with hardening.allowPrivilegedRuntime=true)." -}}
 {{- end -}}
+{{- end -}}
+
+{{/*
+A fresh installation answers to upstream's publicly documented demo accounts
+(admin/adminpass and four more) until someone changes them, and upstream has
+no setting to seed a different initial password. An Ingress without TLS would
+also send those logins, the session cookie and every ISMS record in clear text.
+*/}}
+{{- if and .Values.ingress.enabled (not .Values.ingress.tls) (not $hardening.allowIngressWithoutTls) -}}
+{{- fail "ingress.enabled=true without ingress.tls sends logins, the session cookie and every ISMS record in clear text - and a fresh installation still answers to the public demo password admin/adminpass: add an ingress.tls entry (waive with hardening.allowIngressWithoutTls=true only when TLS ends in front of the Ingress controller)." -}}
 {{- end -}}
 
 {{- if and (not .Values.networkPolicy.enabled) (not $hardening.allowUnrestrictedNetwork) -}}

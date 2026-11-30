@@ -35,9 +35,30 @@ helm install isms ankra/isms-builder -n isms \
 
 Then open the app (see the release notes for the URL) and log in.
 
-**A fresh installation seeds the user `admin` with the password `adminpass` -
-change it before anyone else can reach the Service.** Do not put an Ingress in
-front of an installation that still has the seeded credential.
+### Change the demo passwords first
+
+**A fresh installation is upstream's demo state and answers to publicly
+documented accounts: `admin`/`adminpass` (administrator) plus `alice`, `bob`,
+`carla` and `dana` with `<name>pass`.** Upstream has no setting to seed a
+different initial password, so the chart cannot remove them for you. Before
+anyone else can reach the Service:
+
+1. Log in as `admin` and choose "start with an empty system".
+2. On the `json` backend, Administration -> Maintenance -> Demo reset switches
+   the instance to production: it deletes every demo account except `admin`,
+   the demo passwords are refused from then on, and `admin` must set a new
+   password at the next login. On the other backends, delete the demo accounts
+   and set a new `admin` password under Administration -> Users.
+3. Locked out (an account that still has its demo password in production
+   cannot log in)? Run `node scripts/set-password.js <user>` in the pod
+   (`kubectl exec -it deploy/<release>-isms-builder -- ...`) and restart the
+   Deployment straight after - the running server keeps users in memory.
+
+Do not publish the app before step 2. That is why an Ingress needs TLS: with
+`ingress.enabled=true` the render is refused without an `ingress.tls` entry
+(waiver `hardening.allowIngressWithoutTls`, for TLS that ends in front of the
+Ingress controller), and `TRUST_PROXY` defaults to `1` so the app marks its
+session cookie `Secure` behind the Ingress.
 
 ## Storage backends
 
@@ -65,6 +86,8 @@ weaker Deployment. Each rule has its own waiver under `hardening.*`:
 | Inline `secrets.<KEY>` values | `allowInlineSecrets` |
 | Root, writable rootfs, added capabilities, mounted SA token | `allowPrivilegedRuntime` |
 | `networkPolicy.enabled=false` | `allowUnrestrictedNetwork` |
+| `ingress.enabled=true` without `ingress.tls` | `allowIngressWithoutTls` |
+| Inline `secrets.JWT_SECRET` shorter than 32 characters | none - the server refuses to start with it |
 | `replicaCount != 1`, SQL backend without host/`DB_PASS` | none - they do not work |
 
 ## Secrets
@@ -73,13 +96,23 @@ Every key of the configured Secret lands in the container environment:
 
 | Key | Required | Used for |
 | --- | --- | --- |
-| `JWT_SECRET` | always | signs login tokens; rotate to invalidate all sessions |
+| `JWT_SECRET` | always | signs login tokens; at least 32 characters (`openssl rand -hex 32`) or the server exits at start-up; rotate to invalidate all sessions |
 | `DB_PASS` | `postgres` / `mariadb` backends | database password |
 | `SMTP_PASS` | when `smtp.user` is set | SMTP authentication |
 
 Point `secrets.existingSecret` at a Secret you manage (SOPS, sealed-secrets,
 Vault), or let the External Secrets Operator deliver it via
 `externalSecret.*` - see `values-examples/production.yaml`.
+
+## Database TLS
+
+`storage.database.ssl: true` renders `DB_SSL=true`, and since upstream 1.84
+the server verifies the database certificate on postgres as well as mariadb.
+For a private CA, mount it and point `storage.database.sslCaFile` at the PEM
+file (`DB_SSL_CA`); `values-examples/production.yaml` does this for a
+CloudNativePG cluster's `<cluster>-ca` Secret.
+`storage.database.sslRejectUnauthorized: false` turns verification off and is
+only for a deliberate, documented exception.
 
 ## Reaching out: SMTP, external databases
 

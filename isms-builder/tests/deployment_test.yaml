@@ -17,16 +17,23 @@ tests:
           path: spec.template.spec.containers[0].image
           pattern: "^ghcr.io/coolstartnow/isms-builder:[0-9.]+@sha256:[a-f0-9]{64}$"
 
-  - it: bypasses the root entrypoint and starts the server directly
+  - it: bypasses the root entrypoint, seeds the demo bundles and execs the server
     template: templates/deployment.yaml
     set:
       secrets.existingSecret: s
     asserts:
       - equal:
-          path: spec.template.spec.containers[0].command
-          value:
-            - node
-            - server/index.js
+          path: spec.template.spec.containers[0].command[0]
+          value: /bin/sh
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "\\[ ! -d /app/data/demo-bundles \\]"
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "exec node server/index.js"
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: "su-exec|chown"
 
   - it: runs as the image's isms user with the data volume group
     template: templates/deployment.yaml
@@ -145,6 +152,85 @@ tests:
           content:
             name: SMTP_USER
             value: isms
+
+  - it: verifies database TLS with a custom CA by default
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: s
+      storage.backend: postgres
+      storage.database.host: db.example.com
+      storage.database.ssl: true
+      storage.database.sslCaFile: /etc/isms-db-ca/ca.crt
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_SSL_CA
+            value: /etc/isms-db-ca/ca.crt
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_SSL_REJECT_UNAUTHORIZED
+            value: "false"
+
+  - it: turns database certificate verification off only when asked
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: s
+      storage.backend: postgres
+      storage.database.host: db.example.com
+      storage.database.ssl: true
+      storage.database.sslRejectUnauthorized: false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DB_SSL_REJECT_UNAUTHORIZED
+            value: "false"
+
+  - it: leaves TRUST_PROXY unset without an Ingress
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: s
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUST_PROXY
+            value: "1"
+
+  - it: trusts exactly one proxy hop behind the Ingress by default
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: s
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: isms-builder-tls
+          hosts:
+            - isms-builder.local
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUST_PROXY
+            value: "1"
+
+  - it: keeps an explicit trustProxy behind the Ingress
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: s
+      server.trustProxy: "2"
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: isms-builder-tls
+          hosts:
+            - isms-builder.local
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TRUST_PROXY
+            value: "2"
 
   - it: sets PUBLIC_URL and TRUST_PROXY when configured
     template: templates/deployment.yaml

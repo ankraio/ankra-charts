@@ -36,7 +36,7 @@ tests:
 
   - it: refuses inline secrets and names the offending keys
     set:
-      secrets.JWT_SECRET: ci-placeholder
+      secrets.JWT_SECRET: ci-placeholder-0123456789abcdef-0123
     asserts:
       - failedTemplate:
           errorPattern: "inline secret values are refused .*JWT_SECRET"
@@ -44,7 +44,7 @@ tests:
   - it: accepts inline secrets once they are waived
     set:
       hardening.allowInlineSecrets: true
-      secrets.JWT_SECRET: ci-placeholder
+      secrets.JWT_SECRET: ci-placeholder-0123456789abcdef-0123
     asserts:
       - hasDocuments:
           count: 0
@@ -76,7 +76,7 @@ tests:
   - it: refuses a SQL backend without a DB_PASS source
     set:
       hardening.allowInlineSecrets: true
-      secrets.JWT_SECRET: ci-placeholder
+      secrets.JWT_SECRET: ci-placeholder-0123456789abcdef-0123
       storage.backend: mariadb
       storage.database.host: db
     asserts:
@@ -86,7 +86,7 @@ tests:
   - it: refuses an SMTP user without an SMTP_PASS source
     set:
       hardening.allowInlineSecrets: true
-      secrets.JWT_SECRET: ci-placeholder
+      secrets.JWT_SECRET: ci-placeholder-0123456789abcdef-0123
       smtp.user: isms
     asserts:
       - failedTemplate:
@@ -140,6 +140,43 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: refuses an Ingress without TLS
+    set:
+      secrets.existingSecret: s
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "ingress.enabled=true without ingress.tls"
+
+  - it: accepts an Ingress with TLS
+    set:
+      secrets.existingSecret: s
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: isms-builder-tls
+          hosts:
+            - isms-builder.local
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: accepts an Ingress without TLS once it is waived
+    set:
+      secrets.existingSecret: s
+      ingress.enabled: true
+      hardening.allowIngressWithoutTls: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an inline JWT_SECRET the server would reject as too short
+    set:
+      hardening.allowInlineSecrets: true
+      secrets.JWT_SECRET: too-short-for-the-server
+    asserts:
+      - failedTemplate:
+          errorPattern: "secrets.JWT_SECRET is 24 characters"
 
   - it: refuses an Ingress without the Service
     set:
