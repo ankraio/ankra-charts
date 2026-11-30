@@ -2,8 +2,8 @@ apiVersion: v2
 name: isms-builder
 description: ISMS Builder on Kubernetes - the open-source ISO 27001 / NIS2 ISMS template builder, digest-pinned, non-root, persistent, network-restricted by default, with managed-secret guardrails.
 type: application
-version: 0.1.0
-appVersion: "1.40.2"
+version: 0.2.0
+appVersion: "1.84.0"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
@@ -46,13 +46,21 @@ annotations:
     - name: Upstream project
       url: https://github.com/coolstartnow/isms-builder
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/signKey: |
     fingerprint: keyless
     url: https://github.com/ankraio/ankra-charts#verifying-a-published-chart
   artifacthub.io/images: |
     - name: isms-builder
-      image: ghcr.io/coolstartnow/isms-builder:1.40.2@sha256:b792260aac72f51bf002a853fb65265184843244fb53dfdabff1bbac75c45ac1
+      image: ghcr.io/coolstartnow/isms-builder:1.84.0@sha256:fc29fb07184eb63f1c4b9ba7775d285218a5a22520ac7f54f0758a5e746ba41f
   artifacthub.io/changes: |
+    - kind: security
+      description: "Upstream 1.40.2 -> 1.84.0 (digest-pinned): JWT_SECRET must be at least 32 characters and not a placeholder, one session per account, the publicly documented demo passwords are refused once an instance is switched to production, DB_SSL=true now verifies the database certificate on postgres too."
+    - kind: security
+      description: "An Ingress without ingress.tls is refused unless hardening.allowIngressWithoutTls=true: a fresh installation answers to the public demo password admin/adminpass, and upstream has no setting to seed another one."
+    - kind: changed
+      description: "NOTES list every seeded demo account (admin, alice, bob, carla, dana) and how to switch the instance to production; TRUST_PROXY defaults to 1 when ingress.enabled=true, so the session cookie is marked Secure behind a TLS Ingress."
     - kind: added
-      description: "Initial chart: upstream publishes a container image but no Helm chart, so this one wraps it - digest-pinned image, restricted-PodSecurity defaults (the image's fixed isms user, root entrypoint bypassed), a PersistentVolumeClaim for /app/data, JWT_SECRET through a managed Secret or ExternalSecret, json/sqlite/postgres/mariadb storage backends, and a same-namespace-only NetworkPolicy."
+      description: "storage.database.sslCaFile (DB_SSL_CA) and storage.database.sslRejectUnauthorized (DB_SSL_REJECT_UNAUTHORIZED) for database TLS; an inline secrets.JWT_SECRET shorter than 32 characters is refused at render time."
+    - kind: fixed
+      description: "The demo bundles are copied into an empty data volume as upstream's entrypoint does, so the first-login demo-language dialog works."

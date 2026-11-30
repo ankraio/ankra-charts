@@ -29,7 +29,8 @@
         "allowInlineSecrets": { "type": "boolean" },
         "allowMutableImageTag": { "type": "boolean" },
         "allowPrivilegedRuntime": { "type": "boolean" },
-        "allowUnrestrictedNetwork": { "type": "boolean" }
+        "allowUnrestrictedNetwork": { "type": "boolean" },
+        "allowIngressWithoutTls": { "type": "boolean" }
       }
     },
     "image": {
@@ -89,7 +90,9 @@
             "port": { "type": ["string", "integer"] },
             "name": { "type": "string" },
             "user": { "type": "string" },
-            "ssl": { "type": "boolean" }
+            "ssl": { "type": "boolean" },
+            "sslCaFile": { "type": "string" },
+            "sslRejectUnauthorized": { "type": "boolean" }
           }
         }
       }

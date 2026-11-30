@@ -16,6 +16,13 @@ hardening:
   allowPrivilegedRuntime: false
   # Permit running with networkPolicy.enabled=false.
   allowUnrestrictedNetwork: false
+  # Permit ingress.enabled=true without an ingress.tls entry. Logins, the
+  # session cookie and every ISMS record would cross the network in clear
+  # text, and a fresh installation answers to publicly documented demo
+  # passwords until you change them. Set this only when TLS really ends in
+  # front of the Ingress controller (a load balancer, or a default
+  # certificate on the controller's entrypoint).
+  allowIngressWithoutTls: false
 
 # Upstream's own multi-arch image (linux/amd64 + linux/arm64), published by its
 # release workflow with provenance attestation. The image's entrypoint starts
@@ -26,8 +33,8 @@ image:
   registry: ghcr.io
   repository: coolstartnow/isms-builder
   # Tag is documentation; digest is what is pulled. Keep both in step.
-  tag: 1.40.2
-  digest: sha256:b792260aac72f51bf002a853fb65265184843244fb53dfdabff1bbac75c45ac1
+  tag: 1.84.0
+  digest: sha256:fc29fb07184eb63f1c4b9ba7775d285218a5a22520ac7f54f0758a5e746ba41f
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -51,9 +58,11 @@ server:
   # Used when the app builds links to itself (acknowledgement QR codes and
   # e-mail links). Empty derives it from the request.
   publicUrl: ""
-  # Express "trust proxy" hops (TRUST_PROXY). Set "1" when exactly one
-  # reverse proxy - the usual Ingress controller - sits in front, so the app
-  # sees real client addresses. Empty leaves proxy headers untrusted.
+  # Express "trust proxy" hops (TRUST_PROXY). "1" means exactly one reverse
+  # proxy - the usual Ingress controller - sits in front, so the app sees real
+  # client addresses and, behind a TLS Ingress, marks the session cookie
+  # Secure. Empty renders "1" when ingress.enabled=true and leaves proxy
+  # headers untrusted otherwise.
   trustProxy: ""
 
 storage:
@@ -70,9 +79,18 @@ storage:
     port: ""
     name: isms_builder
     user: isms
-    # Renders DB_SSL=true; upstream turns that into TLS with certificate
-    # verification on mariadb and TLS without verification on postgres.
+    # Renders DB_SSL=true: TLS to the database with the server certificate
+    # verified (mariadb and, since upstream 1.84, postgres too).
     ssl: false
+    # Path inside the container to a PEM file with the CA that signed the
+    # database certificate (DB_SSL_CA), e.g. a CloudNativePG <cluster>-ca
+    # Secret mounted through extraVolumes/extraVolumeMounts. Empty uses the
+    # image's public CA bundle.
+    sslCaFile: ""
+    # false renders DB_SSL_REJECT_UNAUTHORIZED=false: TLS without verifying
+    # the server certificate, which no longer protects against anyone on the
+    # network path. Prefer sslCaFile.
+    sslRejectUnauthorized: true
 
 # E-mail notifications and deadline warnings. Off while host is empty; the
 # app logs that notifications are disabled and runs fine without them.

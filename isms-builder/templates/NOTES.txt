@@ -19,11 +19,38 @@ Open the app:
   (in-cluster; use kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "isms-builder.fullname" . }} {{ .Values.service.port }} to try it locally)
 {{- end }}
 
-FIRST LOGIN - CHANGE THE SEEDED PASSWORD:
-  A fresh installation seeds the user "admin" with the password "adminpass".
-  Log in and change it before anyone else can reach the Service{{ if .Values.ingress.enabled }} - this
-  release exposes the app through an Ingress, so treat the default credential
-  as already public{{ end }}.
+################################################################################
+#  SECURITY: CHANGE THE DEMO PASSWORDS BEFORE ANYONE ELSE CAN REACH THIS APP   #
+################################################################################
+  A fresh installation is upstream's demo state. It answers to these publicly
+  documented accounts, and upstream has no setting to seed other passwords:
+
+    admin  / adminpass   (administrator)
+    alice  / alicepass,  bob / bobpass,  carla / carlapass,  dana / danapass
+
+  Before anyone else can reach the Service{{ if .Values.ingress.enabled }} - and this release is published
+  through an Ingress, so treat these credentials as already public{{ end }}:
+    1. Log in as admin and choose "start with an empty system" (or a demo
+       language if you only want to try it).
+{{- if eq .Values.storage.backend "json" }}
+    2. Administration -> Maintenance -> Demo reset switches the instance to
+       production: it deletes every demo account except admin, after which
+       the demo passwords are refused and admin must set a new password at
+       the next login.
+{{- else }}
+    2. Administration -> Users: delete alice, bob, carla and dana and set a
+       new admin password (the in-app Demo reset is json-backend only).
+{{- end }}
+    3. Locked out? Set a password from inside the pod, then restart it at once
+       (the running server keeps the user list in memory):
+         kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "isms-builder.fullname" . }} -- node scripts/set-password.js admin
+         kubectl -n {{ .Release.Namespace }} rollout restart deploy/{{ include "isms-builder.fullname" . }}
+{{- if and .Values.ingress.enabled (not .Values.ingress.tls) }}
+
+  WARNING: this Ingress has no ingress.tls (hardening.allowIngressWithoutTls
+  is set). Logins and the session cookie only stay private if TLS really ends
+  in front of the Ingress controller.
+{{- end }}
 
 Storage:
 {{- if eq .Values.storage.backend "json" }}
