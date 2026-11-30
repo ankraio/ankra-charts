@@ -12,16 +12,25 @@ needs a weaker posture has to say so explicitly, in values, under review.
 {{- end -}}
 
 {{- define "hermes-agent.validateRuntime" -}}
+{{/*
+Operator mode rendered HermesTenant objects for a controller that was never
+published anywhere, so nothing ever reconciled them, and the tenants'
+chartValues bypassed every guardrail below. It was removed in 0.4.0.
+*/}}
 {{- if .Values.operator.enabled -}}
-{{- if and .Values.operator.installCustomResources (eq (len .Values.operator.tenants) 0) -}}
-{{- fail "operator.enabled=true renders HermesTenant resources from operator.tenants, which is empty" -}}
+{{- fail "operator.enabled=true is no longer supported: operator mode was removed in chart 0.4.0 because no controller reconciles HermesTenant objects, so the tenants it rendered never started. Install one release of this chart per agent instead (see values-examples/multi-tenant.yaml)." -}}
 {{- end -}}
-{{- else -}}
 {{- if and (gt (int .Values.replicaCount) 1) .Values.persistence.enabled -}}
 {{- fail "replicaCount must stay 1 while persistence.enabled=true: HERMES_HOME holds mutable single-writer state. Install one release per agent instead." -}}
 {{- end -}}
 {{- if and .Values.persistence.enabled (ne .Values.strategy.type "Recreate") -}}
 {{- fail "strategy.type must be Recreate while persistence.enabled=true: RollingUpdate would run two pods against one ReadWriteOnce volume." -}}
+{{- end -}}
+{{- if and .Values.config.raw (include "hermes-agent.mcpServers" .) -}}
+{{- fail "mcp.servers cannot be combined with config.raw: config.raw is written as-is, so declare the servers under mcp_servers in config.raw itself." -}}
+{{- end -}}
+{{- if and .Values.bootstrap.existingSecret .Values.bootstrap.existingConfigMap -}}
+{{- fail "bootstrap.existingSecret and bootstrap.existingConfigMap are mutually exclusive: pick which one holds config.yaml, SOUL.md and mcp.json." -}}
 {{- end -}}
 {{- if and .Values.externalSecret.enabled .Values.secrets.existingSecret -}}
 {{- fail "externalSecret.enabled and secrets.existingSecret are mutually exclusive: pick which one owns the Secret." -}}
@@ -55,7 +64,6 @@ needs a weaker posture has to say so explicitly, in values, under review.
 {{- fail "virtualService.enabled=true requires service.enabled=true." -}}
 {{- end -}}
 {{- include "hermes-agent.validateModelProviders" . -}}
-{{- end -}}
 {{- end -}}
 
 {{/*
@@ -136,7 +144,7 @@ provider whose key is missing, so both are caught here instead.
 {{- end -}}
 
 {{- if and .Values.camofox.enabled (not .Values.camofox.image.digest) (not $hardening.allowMutableImageTag) -}}
-{{- fail "camofox.image.digest is empty: the browser sidecar renders every page the agent visits, so a moved tag is a code-execution change. Pin a digest (scripts/sync-image-digest.sh camofox-browser) or set hardening.allowMutableImageTag=true." -}}
+{{- fail "camofox.image.digest is empty: the browser sidecar renders every page the agent visits, so a moved tag is a code-execution change. Pin the digest of the image built by .github/workflows/charts-camofox-image.yml (scripts/sync-image-digest.sh camofox-browser), or set hardening.allowMutableImageTag=true." -}}
 {{- end -}}
 
 {{- if and (include "hermes-agent.hasInlineSecrets" .) (not $hardening.allowInlineSecrets) -}}
@@ -148,7 +156,6 @@ provider whose key is missing, so both are caught here instead.
 {{- fail (printf "inline api_key values on model endpoints are refused (%s): they land in the rendered config.yaml, the Helm release Secret, Git and shell history. Point key_env at a key of secrets.existingSecret or the ExternalSecret target instead, or set hardening.allowInlineSecrets=true." (join ", " $inlineModelSecretPaths)) -}}
 {{- end -}}
 
-{{- if not .Values.operator.enabled -}}
 {{- $podSecurityContext := .Values.podSecurityContext | default dict -}}
 {{- $securityContext := .Values.securityContext | default dict -}}
 
@@ -198,17 +205,82 @@ instead: nothing beyond that bootstrap set.
 {{- fail (printf "securityContext.capabilities.add may only contain the capabilities s6-overlay needs to drop privileges (%s); %s is not one of them (waive with hardening.allowPrivilegedRuntime=true)." (join ", " $bootstrapCapabilities) $capability) -}}
 {{- end -}}
 {{- end -}}
+{{- if .Values.camofox.enabled -}}
+{{- $camofoxSecurityContext := .Values.camofox.securityContext | default dict -}}
+{{- $camofoxUser := $camofoxSecurityContext.runAsUser | toString -}}
+{{- if or (ne ($camofoxSecurityContext.runAsNonRoot | toString) "true") (eq $camofoxUser "0") (eq $camofoxUser "") (eq $camofoxUser "<no value>") -}}
+{{- fail "camofox.securityContext must set runAsNonRoot: true and a non-zero runAsUser (upstream v1.19.0 runs as uid 1000): the browser renders every page the agent visits (waive with hardening.allowPrivilegedRuntime=true)." -}}
+{{- end -}}
+{{- if or (eq ($camofoxSecurityContext.privileged | toString) "true") (eq ($camofoxSecurityContext.allowPrivilegeEscalation | toString) "true") -}}
+{{- fail "camofox.securityContext must not be privileged or allow privilege escalation (waive with hardening.allowPrivilegedRuntime=true)." -}}
+{{- end -}}
+{{- end -}}
 {{- if eq (.Values.serviceAccount.automountServiceAccountToken | toString) "true" -}}
 {{- fail "serviceAccount.automountServiceAccountToken must be false: Hermes does not call the Kubernetes API, and a mounted token is a ready-made privilege escalation path for an agent that executes tools (waive with hardening.allowPrivilegedRuntime=true)." -}}
 {{- end -}}
 {{- end -}}
 
-{{- if and .Values.rbac.create (not $hardening.allowWildcardRbac) -}}
-{{- range $rule := .Values.rbac.rules -}}
-{{- if or (has "*" ($rule.apiGroups | default list)) (has "*" ($rule.resources | default list)) (has "*" ($rule.verbs | default list)) -}}
-{{- fail "rbac.rules contains a \"*\" wildcard: grant named apiGroups, resources and verbs (waive with hardening.allowWildcardRbac=true)." -}}
+{{/*
+RBAC for an agent that runs a shell and a browser. A wildcard is not the only
+way to hand it the cluster: read access to Secrets, exec/attach/port-forward
+into other pods, ephemeral containers, minting ServiceAccount tokens, the
+kubelet API through nodes/proxy, and the escalate/bind/impersonate verbs each
+reach cluster-admin or every credential in scope. A ClusterRole multiplies all
+of it across every namespace. Each class has its own waiver.
+*/}}
+{{- if .Values.rbac.create -}}
+{{- if and .Values.rbac.clusterWide (not $hardening.allowClusterWideRbac) -}}
+{{- fail "rbac.clusterWide=true grants the agent's ServiceAccount its rules in every namespace: use a namespaced Role (rbac.clusterWide=false) and install the chart where the agent needs access (waive with hardening.allowClusterWideRbac=true)." -}}
+{{- end -}}
+{{- $sensitiveResources := list "secrets" "pods/exec" "pods/attach" "pods/portforward" "pods/ephemeralcontainers" "serviceaccounts/token" "nodes/proxy" -}}
+{{- $sensitiveVerbs := list "escalate" "bind" "impersonate" -}}
+{{- range $index, $rule := .Values.rbac.rules -}}
+{{- $apiGroups := $rule.apiGroups | default list -}}
+{{- $resources := $rule.resources | default list -}}
+{{- $verbs := $rule.verbs | default list -}}
+{{- if not $hardening.allowWildcardRbac -}}
+{{- $wildcard := or (has "*" $apiGroups) (has "*" $verbs) -}}
+{{- range $resource := $resources -}}
+{{- if contains "*" ($resource | toString) -}}
+{{- $wildcard = true -}}
 {{- end -}}
 {{- end -}}
+{{- if $wildcard -}}
+{{- fail (printf "rbac.rules[%d] contains a \"*\" wildcard (in apiGroups, verbs, or a resource such as pods/* or */exec): grant named apiGroups, resources and verbs (waive with hardening.allowWildcardRbac=true)." $index) -}}
+{{- end -}}
+{{- end -}}
+{{- if not $hardening.allowSensitiveRbac -}}
+{{- range $resource := $resources -}}
+{{- if has ($resource | toString) $sensitiveResources -}}
+{{- fail (printf "rbac.rules[%d] grants %s, which hands the agent credentials or code execution beyond its own pod (refused: %s; waive with hardening.allowSensitiveRbac=true)." $index $resource (join ", " $sensitiveResources)) -}}
+{{- end -}}
+{{- end -}}
+{{- range $verb := $verbs -}}
+{{- if has ($verb | toString) $sensitiveVerbs -}}
+{{- fail (printf "rbac.rules[%d] grants the %s verb, which lets the agent raise its own privileges (refused: %s; waive with hardening.allowSensitiveRbac=true)." $index $verb (join ", " $sensitiveVerbs)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+npx -y @playwright/mcp@latest and an unversioned npm.packages entry run
+whatever the registry serves at the moment the pod starts, inside an agent
+that holds the model keys: a hijacked or typo-squatted release is code
+execution with those keys. Pin exact versions.
+*/}}
+{{- $unpinned := include "hermes-agent.unpinnedPackages" . | fromJsonArray -}}
+{{- if and (gt (len $unpinned) 0) (not $hardening.allowUnpinnedPackages) -}}
+{{- fail (printf "packages fetched at pod start must name an exact version (name@1.2.3, @scope/name@1.2.3, or name==1.2.3 for uvx); a tag such as @latest or a bare name runs whatever the registry serves that day: %s (waive with hardening.allowUnpinnedPackages=true)." (join "; " $unpinned)) -}}
+{{- end -}}
+
+{{/*
+Without TLS the API_SERVER_KEY bearer token, webhook secrets and every
+conversation cross the network in clear text.
+*/}}
+{{- if and .Values.ingress.enabled (not .Values.ingress.tls) (not $hardening.allowIngressWithoutTls) -}}
+{{- fail "ingress.enabled=true without ingress.tls sends bearer tokens and conversations in clear text: add an ingress.tls entry (waive with hardening.allowIngressWithoutTls=true, for example when TLS ends at a load balancer in front of the ingress controller)." -}}
 {{- end -}}
 
 {{- if eq (trim (.Values.apiServer.corsOrigins | toString)) "*" -}}
@@ -228,7 +300,6 @@ instead: nothing beyond that bootstrap set.
 {{- range $cidr := list "10.0.0.0/8" "172.16.0.0/12" "192.168.0.0/16" -}}
 {{- if not (has $cidr $excluded) -}}
 {{- fail (printf "networkPolicy.egress.excludedCidrs must exclude %s so the agent cannot reach cluster-internal or private-network services (waive with hardening.allowClusterInternalEgress=true)." $cidr) -}}
-{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

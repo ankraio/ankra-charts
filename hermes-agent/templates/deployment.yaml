@@ -1,11 +1,9 @@
-{{- if not .Values.operator.enabled }}
 {{- include "hermes-agent.validate" . -}}
 {{- $mountPath := .Values.persistence.mountPath -}}
 {{- $servicePorts := include "hermes-agent.servicePorts" . | fromJsonArray -}}
 {{- $npmEnabled := and .Values.npm.enabled (gt (len .Values.npm.packages) 0) -}}
 {{- $bootstrapConfigPath := printf "/bootstrap/%s" .Values.bootstrap.configKey -}}
 {{- $bootstrapSoulPath := printf "/bootstrap/%s" .Values.bootstrap.soulKey -}}
-{{- $bootstrapMcpPath := printf "/bootstrap/%s" .Values.bootstrap.mcpKey -}}
 {{- $overwrite := ternary "true" "false" .Values.bootstrap.overwrite -}}
 {{- $image := include "hermes-agent.image" . -}}
 apiVersion: apps/v1
@@ -34,10 +32,10 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
       annotations:
-        {{- if .Values.bootstrap.existingConfigMap }}
-        checksum/config: {{ printf "%s|%s|%s" .Values.bootstrap.existingConfigMap .Values.bootstrap.configKey .Values.bootstrap.soulKey | sha256sum }}
+        {{- if include "hermes-agent.bootstrapSourceExternal" . }}
+        checksum/config: {{ printf "%s|%s|%s|%s|%s" .Values.bootstrap.existingSecret .Values.bootstrap.existingConfigMap .Values.bootstrap.configKey .Values.bootstrap.soulKey .Values.bootstrap.mcpKey | sha256sum }}
         {{- else }}
-        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/config: {{ include (print $.Template.BasePath "/bootstrap-secret.yaml") . | sha256sum }}
         {{- end }}
         {{- if .Values.externalSecret.enabled }}
         checksum/external-secret: {{ include (print $.Template.BasePath "/external-secret.yaml") . | sha256sum }}
@@ -85,19 +83,24 @@ spec:
               # image entrypoint, so it can put that right.
               chown -R "${HERMES_UID}:${HERMES_GID}" {{ $mountPath | quote }}
               mkdir -p {{ printf "%s/home" $mountPath | quote }}
+              # The seeded files end up mode 0600 and owned by the agent. This
+              # container has no CAP_FOWNER, so it may chmod (and, in a sticky
+              # directory, open) only a file it owns: take a file left by an
+              # earlier start back to root, copy, chmod, then hand it over.
               if [ -f {{ $bootstrapConfigPath | quote }} ]; then
                 if [ "{{ $overwrite }}" = "true" ] || [ ! -f {{ printf "%s/config.yaml" $mountPath | quote }} ]; then
+                  if [ -e {{ printf "%s/config.yaml" $mountPath | quote }} ]; then chown 0:0 {{ printf "%s/config.yaml" $mountPath | quote }}; fi
                   cp {{ $bootstrapConfigPath | quote }} {{ printf "%s/config.yaml" $mountPath | quote }}
+                  chmod 0600 {{ printf "%s/config.yaml" $mountPath | quote }}
+                  chown "${HERMES_UID}:${HERMES_GID}" {{ printf "%s/config.yaml" $mountPath | quote }}
                 fi
               fi
               if [ -f {{ $bootstrapSoulPath | quote }} ]; then
                 if [ "{{ $overwrite }}" = "true" ] || [ ! -f {{ printf "%s/SOUL.md" $mountPath | quote }} ]; then
+                  if [ -e {{ printf "%s/SOUL.md" $mountPath | quote }} ]; then chown 0:0 {{ printf "%s/SOUL.md" $mountPath | quote }}; fi
                   cp {{ $bootstrapSoulPath | quote }} {{ printf "%s/SOUL.md" $mountPath | quote }}
-                fi
-              fi
-              if [ -f {{ $bootstrapMcpPath | quote }} ]; then
-                if [ "{{ $overwrite }}" = "true" ] || [ ! -f {{ printf "%s/mcp.json" $mountPath | quote }} ]; then
-                  cp {{ $bootstrapMcpPath | quote }} {{ printf "%s/mcp.json" $mountPath | quote }}
+                  chmod 0600 {{ printf "%s/SOUL.md" $mountPath | quote }}
+                  chown "${HERMES_UID}:${HERMES_GID}" {{ printf "%s/SOUL.md" $mountPath | quote }}
                 fi
               fi
           env:
@@ -186,10 +189,20 @@ spec:
             - name: S6_READ_ONLY_ROOT
               value: "1"
             {{- if .Values.camofox.enabled }}
-            # Setting this is what makes Hermes route every browser tool
-            # through Camofox instead of agent-browser or Browserbase.
+            # Setting this is what makes Hermes route its browser tools
+            # through Camofox (the camofox plugin, installed on first boot).
             - name: CAMOFOX_URL
               value: {{ include "hermes-agent.camofoxUrl" . | quote }}
+            {{- end }}
+            {{- if .Values.browser.cdp.enabled }}
+            # Attach to the sidecar instead of launching the bundled Chromium.
+            - name: BROWSER_CDP_URL
+              value: {{ printf "http://%s:%v" .Values.browser.cdp.address .Values.browser.cdp.port | quote }}
+            {{- end }}
+            {{- if not (or .Values.lazyInstalls.enabled .Values.camofox.enabled) }}
+            # No catalog plugins or on-demand dependencies fetched at boot.
+            - name: HERMES_DISABLE_LAZY_INSTALLS
+              value: "1"
             {{- end }}
             {{- if $npmEnabled }}
             - name: PATH
@@ -273,11 +286,13 @@ spec:
           startupProbe:
             {{- toYaml .Values.probes.startup | nindent 12 }}
           {{- else if .Values.apiServer.enabled }}
+          # Boot migrates config and, with lazy installs on, fetches plugins
+          # before the gateway listens: allow up to ten minutes.
           startupProbe:
             tcpSocket:
               port: {{ .Values.apiServer.port }}
             periodSeconds: 10
-            failureThreshold: 30
+            failureThreshold: 60
           {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
@@ -395,8 +410,15 @@ spec:
           emptyDir: {}
           {{- end }}
         - name: bootstrap
+          {{- if .Values.bootstrap.existingConfigMap }}
           configMap:
-            name: {{ include "hermes-agent.bootstrapConfigMapName" . }}
+            name: {{ .Values.bootstrap.existingConfigMap }}
+          {{- else }}
+          secret:
+            secretName: {{ default (include "hermes-agent.bootstrapSecretName" .) .Values.bootstrap.existingSecret }}
+            # Read only by the root bootstrap init container.
+            defaultMode: 0400
+          {{- end }}
         - name: tmp
           emptyDir: {}
         - name: run
@@ -448,4 +470,3 @@ spec:
       topologySpreadConstraints:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-{{- end }}
