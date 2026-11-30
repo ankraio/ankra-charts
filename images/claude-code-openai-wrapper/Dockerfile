@@ -12,11 +12,18 @@
 # Upstream declares MIT in its pyproject.toml (`license = "MIT"`); it ships no
 # LICENSE file.
 
-FROM python:3.12-slim AS build
+# Both stages use the same multi-arch index digest of python:3.12-slim, so a
+# rebuild starts from the same base and a base update is a reviewable diff.
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
 
 ARG UPSTREAM_REPOSITORY=https://github.com/RichardAtCT/claude-code-openai-wrapper
 # v2.3.0 - the commit is what gets fetched; keep it and the tag in step.
 ARG UPSTREAM_COMMIT=74951748c5085daa60c61e13db72a9ae1b81b208
+# image-revision: ankra.1
+# Bump when the base image or the build changes but the upstream commit does
+# not; the published tag is then <upstream tag>-<image-revision>, so a rebuild
+# never overwrites a published tag (v2.3.0 is the build before the base was
+# pinned by digest).
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
@@ -35,7 +42,7 @@ RUN pip install --no-cache-dir "poetry==2.2.1" "poetry-plugin-export==1.9.0" \
     && python -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
 
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
 
 ARG UPSTREAM_COMMIT=74951748c5085daa60c61e13db72a9ae1b81b208
 LABEL org.opencontainers.image.title="claude-code-openai-wrapper" \
