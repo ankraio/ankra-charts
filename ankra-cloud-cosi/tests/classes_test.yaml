@@ -1,0 +1,77 @@
+suite: classes
+templates:
+  - templates/bucketaccessclass.yaml
+  - templates/bucketclass.yaml
+release:
+  name: ankra-cloud-cosi
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud-csi-api
+tests:
+  - it: creates no BucketAccessClass by default, since every access would get the account's key
+    template: templates/bucketaccessclass.yaml
+    capabilities:
+      apiVersions:
+        - objectstorage.k8s.io/v1alpha1/BucketClass
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: creates the key BucketAccessClass when it is turned on
+    template: templates/bucketaccessclass.yaml
+    capabilities:
+      apiVersions:
+        - objectstorage.k8s.io/v1alpha1/BucketClass
+    set:
+      bucketAccessClass.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: BucketAccessClass
+      - equal:
+          path: metadata.name
+          value: ankra-objects-key
+      - equal:
+          path: driverName
+          value: cosi.ankra.cloud
+      - equal:
+          path: authenticationType
+          value: Key
+
+  - it: creates no BucketAccessClass when the cluster does not serve the COSI API
+    template: templates/bucketaccessclass.yaml
+    set:
+      bucketAccessClass.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: creates the BucketClass only for a zone
+    template: templates/bucketclass.yaml
+    capabilities:
+      apiVersions:
+        - objectstorage.k8s.io/v1alpha1/BucketClass
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: creates the BucketClass in the given zone
+    template: templates/bucketclass.yaml
+    capabilities:
+      apiVersions:
+        - objectstorage.k8s.io/v1alpha1/BucketClass
+    set:
+      bucketClass.zone: fsn1
+      bucketClass.bucketNamePrefix: team-a
+    asserts:
+      - isKind:
+          of: BucketClass
+      - equal:
+          path: parameters
+          value:
+            zone: fsn1
+            bucketNamePrefix: team-a
+      - equal:
+          path: deletionPolicy
+          value: Delete
