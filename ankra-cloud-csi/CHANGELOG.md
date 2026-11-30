@@ -10,6 +10,18 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-11-30
+
+### Fixed
+
+- The attaches and detaches of one server run at once again, as the Ankra Cloud
+  API runs them. 0.3.3 queued them, each holding the server until its hot-plug
+  ended, and on a busy node `ControllerPublishVolume` and
+  `ControllerUnpublishVolume` ran out their deadline. An attach or detach
+  refused with 409 still waits for an operation that holds the server (start,
+  stop, reboot, resize, ...) and is sent again, and never waits for another
+  volume's attach or detach.
+
 ## [0.3.3] - 2026-11-30
 
 ### Fixed
