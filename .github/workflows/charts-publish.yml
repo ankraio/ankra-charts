@@ -11,7 +11,11 @@ name: charts-publish
 #
 # Every pushed artifact is signed with cosign (keyless, GitHub OIDC) and carries
 # an SPDX SBOM attestation, so consumers can prove a chart came from this
-# repository's workflow. Verification instructions are in README.md.
+# workflow on main. The certificate identity is exactly
+#   https://github.com/ankraio/ankra-charts/.github/workflows/charts-publish.yml@refs/heads/main
+# Verification instructions are in README.md.
+#
+# Third-party actions are pinned by commit SHA - a tag can be moved.
 
 on:
   push:
@@ -35,20 +39,26 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
-  # Keyless cosign signing needs a workload identity token.
-  id-token: write
 
 env:
   OCI_REGISTRY: ghcr.io/${{ github.repository_owner }}/ankra-charts
+  HELM_VERSION: v3.22.1
+  COSIGN_VERSION: v2.6.5
+  # The exact certificate identity every chart is signed with. A dispatch from
+  # any other ref is refused below.
+  SIGNING_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/charts-publish.yml@refs/heads/main
+  OIDC_ISSUER: https://token.actions.githubusercontent.com
 
 jobs:
   discover:
-    runs-on: ubuntu-latest
+    # Only main publishes: a workflow_dispatch from a branch must not push to
+    # GHCR or sign with a branch identity.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
     outputs:
       charts: ${{ steps.discover.outputs.charts }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: discover
         run: |
           set -euo pipefail
@@ -62,18 +72,23 @@ jobs:
   publish:
     name: publish ${{ matrix.chart }}
     needs: discover
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      # Keyless cosign signing needs a workload identity token.
+      id-token: write
     strategy:
       fail-fast: false
       matrix:
         chart: ${{ fromJson(needs.discover.outputs.charts) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.14.0
+          version: ${{ env.HELM_VERSION }}
 
       - name: Read chart metadata
         id: meta
@@ -142,7 +157,11 @@ jobs:
 
       - name: Install cosign
         if: steps.exists.outputs.skip == 'false'
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # Kept on cosign v2: cosign v3 changes the default signature and
+          # bundle format, which is a separate, deliberate change.
+          cosign-release: ${{ env.COSIGN_VERSION }}
 
       - name: Package and push to GHCR (OCI)
         id: push
@@ -165,7 +184,7 @@ jobs:
 
       - name: Generate an SBOM for the chart
         if: steps.exists.outputs.skip == 'false'
-        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: ${{ matrix.chart }}
           format: spdx-json
@@ -195,13 +214,13 @@ jobs:
         run: |
           set -euo pipefail
           cosign verify \
-            --certificate-identity-regexp "^https://github\.com/${{ github.repository }}/" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "${SIGNING_IDENTITY}" \
+            --certificate-oidc-issuer "${OIDC_ISSUER}" \
             "${{ steps.push.outputs.signing_ref }}" > /dev/null
           cosign verify-attestation \
             --type spdxjson \
-            --certificate-identity-regexp "^https://github\.com/${{ github.repository }}/" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity "${SIGNING_IDENTITY}" \
+            --certificate-oidc-issuer "${OIDC_ISSUER}" \
             "${{ steps.push.outputs.signing_ref }}" > /dev/null
           echo "signature and SBOM attestation verified"
 
@@ -226,8 +245,8 @@ jobs:
               echo
               echo '```bash'
               echo "cosign verify ${{ steps.push.outputs.signing_ref }} \\"
-              echo "  --certificate-identity-regexp '^https://github\.com/${{ github.repository }}/' \\"
-              echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+              echo "  --certificate-identity ${SIGNING_IDENTITY} \\"
+              echo "  --certificate-oidc-issuer ${OIDC_ISSUER}"
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"

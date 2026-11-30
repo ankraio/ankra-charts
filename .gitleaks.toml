@@ -1,12 +1,18 @@
 # gitleaks configuration for ankra-charts.
 #
 # Extends the upstream default ruleset that ships with the pinned gitleaks
-# release, then layers on a deliberately narrow allowlist for the
-# placeholder values this repo wires into CI renders, examples and docs.
+# release, adds a rule the default set lacks (a password inside a URL), then
+# layers on a deliberately narrow allowlist for the literal CI placeholder
+# values this repo wires into renders and dry runs.
 #
 # Run locally:              gitleaks git . --redact --verbose
 # Ignore a false positive:  add its printed Fingerprint to .gitleaksignore
 #                           (preferred over broadening the allowlist below).
+#
+# There is deliberately no allowlist for the RFC 2606 example domains: a
+# pattern such as example\.(com|org|net) also hides a real credential written
+# into a URL like scheme://user:<password>@db.example.com. A documentation
+# example that trips a rule gets a fingerprint in .gitleaksignore instead.
 
 title = "ankra-charts gitleaks config"
 
@@ -15,12 +21,32 @@ title = "ankra-charts gitleaks config"
 # with every gitleaks version bump.
 useDefault = true
 
+# The upstream ruleset has no detector for credentials in a URL's userinfo
+# (postgres://app:<password>@db:5432/app), which is exactly how a connection
+# string leaks into values.yaml or a README.
+[[rules]]
+id = "url-userinfo-password"
+description = "Password inside a URL's userinfo (scheme://user:password@host)"
+regex = '''\b[a-zA-Z][a-zA-Z0-9+.-]{1,20}://[^\s:/@'"`<>]{1,64}:([^\s:/@'"`<>{}$]{8,128})@[a-zA-Z0-9.-]+'''
+secretGroup = 1
+entropy = 3.0
+keywords = ["://"]
+
+  # Obvious placeholders only, matched against the password itself.
+  [[rules.allowlists]]
+  regexTarget = "secret"
+  regexes = [
+    '''^(?i)(password|passw0rd|changeme|change-me|placeholder|secret|example)$''',
+    '''^(x+|\*+|\.+)$''',
+  ]
+
 [allowlist]
-description = "Repo-wide placeholders that are safe by construction."
-# RFC 2606 example domains plus the literal CI placeholder credentials
-# wired into the helm lint/template steps (Makefile + workflows). These are
-# never real secrets.
+description = "Literal CI placeholder credentials, matched against the detected secret only."
+# The placeholder values wired into the helm lint/template steps and the CI
+# dry runs (Makefile, ci/, workflows). Never real secrets. Anchored to the
+# end of the secret (a bare value or KEY=value), so a real secret that merely
+# contains one still fires.
+regexTarget = "secret"
 regexes = [
-  '''example\.(com|org|net)''',
-  '''\bci-(test|token|account|origin-token|placeholder)\b''',
+  '''(^|=)ci-(test|token|account|origin-token|placeholder)$''',
 ]

@@ -1,7 +1,7 @@
 name: charts-camofox-image
 
 # Builds ghcr.io/ankraio/images/camofox-browser from jo-inc/camofox-browser at
-# the tag pinned below, and pushes a cosign-signed image. Upstream publishes no
+# the tag AND commit pinned below, and pushes a cosign-signed image. Upstream publishes no
 # container image of its own, so this repository is the image's source of truth.
 #
 # The build uses UPSTREAM's Dockerfile rather than a copy: it already downloads
@@ -16,6 +16,18 @@ name: charts-camofox-image
 # version is bumped - deliberately, so a browser that renders untrusted pages in
 # the agent's pod only moves through a reviewable chart release.
 #
+# The upstream tag is only a label: the build checks out the tag, then fails
+# unless HEAD is exactly the pinned commit, so a moved upstream tag cannot
+# slip different code into an image signed as Ankra's. To build another
+# version, either bump DEFAULT_UPSTREAM_TAG and DEFAULT_UPSTREAM_COMMIT below
+# together (a push to main builds it), or dispatch the workflow with both the
+# `tag` and `commit` inputs. Resolve the commit of a tag with
+#   gh api repos/jo-inc/camofox-browser/commits/<tag> --jq .sha
+#
+# A published tag is never overwritten: re-dispatching a version that is
+# already in GHCR fails, and a push that leaves the pinned version alone
+# skips the publish.
+#
 # Third-party actions are pinned by commit SHA - a tag can be moved.
 
 on:
@@ -25,6 +37,15 @@ on:
       - "images/camofox-browser/**"
       - ".github/workflows/charts-camofox-image.yml"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Upstream tag to build (default: DEFAULT_UPSTREAM_TAG below)"
+        type: string
+        required: false
+      commit:
+        description: "Full 40-character commit SHA that tag must resolve to (required with tag)"
+        type: string
+        required: false
 
 concurrency:
   group: charts-camofox-image
@@ -32,83 +53,150 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 env:
   IMAGE: ghcr.io/ankraio/images/camofox-browser
   UPSTREAM_REPO: jo-inc/camofox-browser
-  UPSTREAM_TAG: v1.13.1
+  DEFAULT_UPSTREAM_TAG: v1.13.1
+  DEFAULT_UPSTREAM_COMMIT: af3a2505fc3853e976ad261b2ca0cfc445054d33
 
 jobs:
   build-push:
     name: build and push the camofox-browser image
-    runs-on: ubuntu-latest
+    # A dispatch from a branch must not publish or sign.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Check out the pinned upstream source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
-        with:
-          repository: ${{ env.UPSTREAM_REPO }}
-          ref: ${{ env.UPSTREAM_TAG }}
-          path: upstream
-
-      - name: Record what is being built
-        id: upstream
+      - name: Resolve the upstream tag and commit to build
+        id: pin
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_COMMIT: ${{ inputs.commit }}
         run: |
           set -euo pipefail
-          commit="$(git -C upstream rev-parse HEAD)"
+          tag="${INPUT_TAG:-}"
+          commit="${INPUT_COMMIT:-}"
+          if [[ -z "${tag}" && -z "${commit}" ]]; then
+            tag="${DEFAULT_UPSTREAM_TAG}"
+            commit="${DEFAULT_UPSTREAM_COMMIT}"
+          elif [[ -z "${tag}" || -z "${commit}" ]]; then
+            echo "::error::give both the tag and the commit it must resolve to, or neither"
+            exit 1
+          fi
+          if [[ ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag '${tag}' is not vX.Y.Z"
+            exit 1
+          fi
+          if [[ ! "${commit}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::commit '${commit}' is not a full 40-character SHA"
+            exit 1
+          fi
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the pinned upstream source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ env.UPSTREAM_REPO }}
+          ref: ${{ steps.pin.outputs.tag }}
+          path: upstream
+          persist-credentials: false
+
+      - name: Assert the tag resolved to the pinned commit
+        env:
+          TAG: ${{ steps.pin.outputs.tag }}
+          EXPECTED: ${{ steps.pin.outputs.commit }}
+        run: |
+          set -euo pipefail
+          actual="$(git -C upstream rev-parse HEAD)"
+          if [[ "${actual}" != "${EXPECTED}" ]]; then
+            echo "::error::${UPSTREAM_REPO}@${TAG} resolved to ${actual}, not the pinned ${EXPECTED}; the upstream tag moved or the pin is wrong. Refusing to build."
+            exit 1
+          fi
           if [[ ! -f upstream/Dockerfile ]]; then
-            echo "::error::upstream ${UPSTREAM_REPO}@${UPSTREAM_TAG} has no Dockerfile"
+            echo "::error::upstream ${UPSTREAM_REPO}@${TAG} has no Dockerfile"
             exit 1
           fi
           if [[ ! -f upstream/LICENSE ]]; then
-            echo "::error::upstream ${UPSTREAM_REPO}@${UPSTREAM_TAG} has no LICENSE; refusing to redistribute it"
+            echo "::error::upstream ${UPSTREAM_REPO}@${TAG} has no LICENSE; refusing to redistribute it"
             exit 1
           fi
-          echo "commit=${commit}" >> "$GITHUB_OUTPUT"
-          echo "building ${UPSTREAM_REPO} ${UPSTREAM_TAG} (${commit})"
+          echo "building ${UPSTREAM_REPO} ${TAG} (${actual})"
 
-      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
+      - name: Refuse to overwrite a published version
+        id: guard
+        env:
+          TAG: ${{ steps.pin.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! docker buildx imagetools inspect "${IMAGE}:${TAG}" >/dev/null 2>&1; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            echo "::notice::${IMAGE}:${TAG} is already published; nothing to publish"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::error::${IMAGE}:${TAG} already exists; published tags are never overwritten"
+          exit 1
+
       - name: Build and push (amd64)
         id: push
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        if: steps.guard.outputs.publish == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: upstream
           platforms: linux/amd64
           push: true
-          provenance: false
-          tags: ${{ env.IMAGE }}:${{ env.UPSTREAM_TAG }}
+          provenance: mode=max
+          sbom: true
+          tags: ${{ env.IMAGE }}:${{ steps.pin.outputs.tag }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ env.UPSTREAM_REPO }}
-            org.opencontainers.image.revision=${{ steps.upstream.outputs.commit }}
-            org.opencontainers.image.version=${{ env.UPSTREAM_TAG }}
+            org.opencontainers.image.revision=${{ steps.pin.outputs.commit }}
+            org.opencontainers.image.version=${{ steps.pin.outputs.tag }}
             org.opencontainers.image.licenses=MIT
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        if: steps.guard.outputs.publish == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.5
 
       - name: Sign the pushed image (keyless OIDC)
+        if: steps.guard.outputs.publish == 'true'
         env:
           COSIGN_YES: "true"
+          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          cosign sign "${IMAGE}@${{ steps.push.outputs.digest }}"
+          cosign sign "${IMAGE}@${DIGEST}"
 
       - name: What to do next
+        if: steps.guard.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.pin.outputs.tag }}
+          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          echo "pushed  ${IMAGE}:${UPSTREAM_TAG}"
-          echo "digest  ${{ steps.push.outputs.digest }}"
+          echo "pushed  ${IMAGE}:${TAG}"
+          echo "digest  ${DIGEST}"
           echo
           echo "The chart keeps pulling its previously pinned digest. To roll it:"
           echo "  ./scripts/sync-image-digest.sh camofox-browser"
