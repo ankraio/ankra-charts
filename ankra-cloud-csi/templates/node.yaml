@@ -56,9 +56,13 @@ spec:
             privileged: true
           ports:
             - name: healthz
-              containerPort: 9809
+              containerPort: {{ .Values.node.healthz.port }}
           livenessProbe:
             httpGet:
+              {{- with .Values.node.healthz.bindAddress }}
+              # hostNetwork: the kubelet probes from the node's own network namespace, where the livenessprobe listens.
+              host: {{ . | quote }}
+              {{- end }}
               path: /healthz
               port: healthz
             initialDelaySeconds: 10
@@ -102,11 +106,14 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.sidecars.nodeDriverRegistrar.resources | nindent 12 }}
         - name: liveness-probe
           image: {{ .Values.sidecars.livenessProbe.image }}
           args:
             - --csi-address=/csi/csi.sock
-            - --http-endpoint=:9809
+            {{- $bindAddress := .Values.node.healthz.bindAddress }}
+            - --http-endpoint={{ if contains ":" $bindAddress }}[{{ $bindAddress }}]{{ else }}{{ $bindAddress }}{{ end }}:{{ .Values.node.healthz.port }}
           volumeMounts:
             - name: plugin-dir
               mountPath: /csi
@@ -115,6 +122,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.sidecars.livenessProbe.resources | nindent 12 }}
       volumes:
         - name: plugin-dir
           hostPath:

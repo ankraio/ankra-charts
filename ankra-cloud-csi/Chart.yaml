@@ -2,7 +2,7 @@ apiVersion: v2
 name: ankra-cloud-csi
 description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic volumes per tier, snapshots, clones, online expansion).
 type: application
-version: 0.3.4
+version: 0.4.0
 appVersion: "v0.3.4"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
@@ -28,7 +28,7 @@ annotations:
   artifacthub.io/category: storage
   artifacthub.io/prerelease: "false"
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/maintainers: |
     - name: Ankra AB
       email: admin@ankra.io
@@ -60,5 +60,11 @@ annotations:
     - name: livenessprobe
       image: registry.k8s.io/sig-storage/livenessprobe:v2.15.0
   artifacthub.io/changes: |
-    - kind: fixed
-      description: "The attaches and detaches of one server run at once again, as the Ankra Cloud API runs them. v0.3.3 queued them behind each other's hot-plug, and on a busy node ControllerPublishVolume and ControllerUnpublishVolume ran out their deadline. A 409 still waits for an operation that holds the server (start, stop, reboot, resize, ...), never for another volume's attach or detach."
+    - kind: security
+      description: "The node plugin's livenessprobe listens on 127.0.0.1:9809 instead of every interface of the node (the pod uses the host network), and the kubelet probes it there. node.healthz.port and node.healthz.bindAddress set it."
+    - kind: added
+      description: "Every sidecar has a CPU and memory request and a memory limit (sidecars.<name>.resources)."
+    - kind: added
+      description: "With controller.replicas above 1: a PodDisruptionBudget (maxUnavailable 1) and a preferred podAntiAffinity on the hostname (controller.podDisruptionBudget.enabled, controller.spreadAcrossNodes)."
+    - kind: added
+      description: "values.schema.json types every value the chart reads; unknown keys are still accepted."

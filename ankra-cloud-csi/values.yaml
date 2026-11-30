@@ -24,20 +24,57 @@ image:
   pullPolicy: IfNotPresent
 imagePullSecrets: []
 
-# Sidecars, pinned. Upgrade them together with the chart.
+# Sidecars, pinned. Upgrade them together with the chart. Each has a small request, so the scheduler counts it, and a
+# memory limit only: a CPU limit would throttle a sidecar in the middle of a burst of attaches.
 sidecars:
   provisioner:
     image: registry.k8s.io/sig-storage/csi-provisioner:v5.2.0
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 256Mi
   attacher:
     image: registry.k8s.io/sig-storage/csi-attacher:v4.8.1
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 256Mi
   resizer:
     image: registry.k8s.io/sig-storage/csi-resizer:v1.13.2
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 256Mi
   snapshotter:
     image: registry.k8s.io/sig-storage/csi-snapshotter:v8.2.1
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+      limits:
+        memory: 256Mi
   nodeDriverRegistrar:
     image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.13.0
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        memory: 64Mi
   livenessProbe:
     image: registry.k8s.io/sig-storage/livenessprobe:v2.15.0
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        memory: 64Mi
 
 # Storage capacity tracking. The controller publishes, per node and StorageClass, how much new storage the Ankra Cloud
 # API takes there (a CSIStorageCapacity object from the driver's GetCapacity: for local-nvme, the room left in the
@@ -53,7 +90,17 @@ capacity:
   cacheTTL: "10s"
 
 controller:
+  # @param controller.replicas Controller pods. Every sidecar elects a leader, so a second replica is a warm standby.
+  # The leaders of the four sidecars may land in different pods, and each driver process spends its own
+  # apiRequestsPerMinute budget, so with more than one replica set apiRequestsPerMinute to a share of the token's limit.
   replicas: 1
+  # @param controller.spreadAcrossNodes With more than one replica, prefer to run the replicas on different nodes
+  # (a preferred podAntiAffinity on the hostname, added to controller.affinity unless it has a podAntiAffinity of its own).
+  spreadAcrossNodes: true
+  podDisruptionBudget:
+    # @param controller.podDisruptionBudget.enabled A PodDisruptionBudget with maxUnavailable 1, rendered only when
+    # controller.replicas is above 1: with one replica it would block every node drain.
+    enabled: true
   # @param controller.operationTimeout How long one CSI call waits for an API operation.
   operationTimeout: "5m"
   # @param controller.sidecarTimeout The sidecars' per-call timeout; above operationTimeout so the driver answers first.
@@ -62,8 +109,8 @@ controller:
   # the limit the API reports for the token (X-RateLimit-Limit), so the driver paces itself instead of meeting 429s.
   apiRequestsPerMinute: 0
   # @param controller.attacherWorkers How many attaches and detaches external-attacher runs at once. Each one holds a
-  # worker until the disk is plugged in or out; the driver queues the ones of one server and waits for every operation
-  # with one shared poll, so more workers do not mean more API requests.
+  # worker until the disk is plugged in or out; the driver waits for every operation with one shared poll, so more
+  # workers do not mean more API requests.
   attacherWorkers: 50
   resources:
     requests:
@@ -84,6 +131,13 @@ node:
   kubeletDir: /var/lib/kubelet
   # @param node.maxVolumesPerNode Volumes one server can attach: 16 storage devices less its boot storage.
   maxVolumesPerNode: 15
+  # The node plugin uses the host network, so its livenessprobe's HTTP endpoint is a port on the node itself.
+  healthz:
+    # @param node.healthz.port The port of the livenessprobe sidecar's /healthz on the node.
+    port: 9809
+    # @param node.healthz.bindAddress The address it listens on. 127.0.0.1 keeps it off every network interface; the
+    # kubelet probes it there, from the node's own network namespace. "" listens on every interface.
+    bindAddress: "127.0.0.1"
   resources:
     requests:
       cpu: 10m

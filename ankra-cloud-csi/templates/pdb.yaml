@@ -1,0 +1,19 @@
+{{- if and .Values.controller.podDisruptionBudget.enabled (gt (int .Values.controller.replicas) 1) }}
+# Keeps one controller replica serving through a voluntary disruption (a node drain). With one replica it is not
+# rendered: a budget that allows no disruption would block every drain of that node.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "ankra-cloud-csi.name" . }}-controller
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ankra-cloud-csi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "ankra-cloud-csi.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: controller
+{{- end }}

@@ -29,7 +29,7 @@ helm install ankra-cloud-csi ankra/ankra-cloud-csi -n kube-system --set api.exis
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-csi oci://share.ankra.cloud/charts/ankra-cloud-csi --version 0.3.4 -n kube-system \
+helm install ankra-cloud-csi oci://share.ankra.cloud/charts/ankra-cloud-csi --version 0.4.0 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api
 ```
 
@@ -82,7 +82,10 @@ is retried. See the [source README](https://github.com/ankraio/ankra-cloud-csi#s
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | |
 | `sidecars.*.image` | pinned | The Kubernetes CSI sidecars. Upgrade them together with the chart. |
-| `controller.replicas` | `1` | |
+| `sidecars.*.resources` | 10m CPU and 32Mi (controller sidecars) or 16Mi (node sidecars) requested, memory limit 256Mi or 64Mi | No CPU limit, so a burst of attaches is not throttled. |
+| `controller.replicas` | `1` | Every sidecar elects a leader, so more replicas are warm standbys. Each driver process spends its own `apiRequestsPerMinute` and the sidecars' leaders may sit in different pods, so with more than one replica set `apiRequestsPerMinute` to a share of the token's limit. |
+| `controller.spreadAcrossNodes` | `true` | With more than one replica, a preferred podAntiAffinity on the hostname, unless `controller.affinity` has its own podAntiAffinity. |
+| `controller.podDisruptionBudget.enabled` | `true` | A PodDisruptionBudget with `maxUnavailable: 1`, rendered only with more than one replica (with one it would block every drain of its node). |
 | `controller.operationTimeout` | `5m` | How long one CSI call waits for an API operation. |
 | `controller.sidecarTimeout` | `6m` | The sidecars' per-call timeout; above `operationTimeout` so the driver answers first. |
 | `controller.apiRequestsPerMinute` | `0` | The driver's budget of Ankra Cloud API requests a minute; `0` spends 80% of the limit the API reports for the token. |
@@ -93,6 +96,8 @@ is retried. See the [source README](https://github.com/ankraio/ankra-cloud-csi#s
 | `capacity.cacheTTL` | `10s` | How long one API read of a node's capacity answers its StorageClasses; keep it below `pollInterval`. |
 | `node.kubeletDir` | `/var/lib/kubelet` | The kubelet's root directory. |
 | `node.maxVolumesPerNode` | `15` | Volumes one server can attach: 16 storage devices less its boot storage. |
+| `node.healthz.port` | `9809` | The node liveness probe's port. The node plugin uses the host network, so it is a port on the node. |
+| `node.healthz.bindAddress` | `127.0.0.1` | The address it listens on, and the address the kubelet probes (from the node's own network namespace). `""` listens on every interface of the node. |
 | `node.resources`, `.nodeSelector`, `.tolerations`, `.priorityClassName` | see `values.yaml` | Scheduling of the node plugin. |
 | `storageClasses` | `ankra-default` (zone default tier, default class) and the four tiers | `name`, `tier` and `default` per StorageClass. |
 | `storageClassDefaults.reclaimPolicy` | `Delete` | |

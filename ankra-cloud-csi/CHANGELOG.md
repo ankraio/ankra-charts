@@ -10,6 +10,41 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-11-30
+
+### Security
+
+- The node plugin's livenessprobe listens on `127.0.0.1:9809` instead of every
+  interface of the node: the node pod uses the host network, so `:9809` was
+  reachable on the node's public and private addresses. The kubelet's probe
+  sets `httpGet.host: 127.0.0.1`; the kubelet probes from the node's own network
+  namespace, which for a host-network pod is the pod's, so it reaches the
+  loopback listener. `node.healthz.port` and `node.healthz.bindAddress` set it
+  (`""` listens on every interface again).
+
+### Added
+
+- Every sidecar has a CPU and memory request and a memory limit
+  (`sidecars.<name>.resources`): 10m and 32Mi with a 256Mi limit for the
+  controller sidecars, 10m and 16Mi with a 64Mi limit for the registrar and the
+  node livenessprobe. No CPU limit.
+- With `controller.replicas` above 1: a PodDisruptionBudget
+  (`maxUnavailable: 1`, `controller.podDisruptionBudget.enabled`) and a
+  preferred podAntiAffinity on the hostname merged into `controller.affinity`
+  (`controller.spreadAcrossNodes`). The default stays one replica.
+- `values.schema.json` types every value the chart reads; unknown keys are
+  still accepted.
+- helm-unittest suites for the controller, node, RBAC and
+  PodDisruptionBudget (`tests/`, left out of the package).
+
+Source: ankraio/ankra-cloud-csi#19.
+
+### Upgrading
+
+- Nothing to do. The node DaemonSet and the controller roll once for the new
+  probe and resources. If something outside the node scraped `:9809` on the
+  node's address, set `node.healthz.bindAddress=""`.
+
 ## [0.3.4] - 2026-11-30
 
 ### Fixed

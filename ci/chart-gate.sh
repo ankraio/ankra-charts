@@ -6,7 +6,7 @@
 #
 # Usage: ci/chart-gate.sh <group>
 #   upcloud | digitalocean | cloudflare-operator | gateway-api-crds | kamaji |
-#   hermes-agent | isms-builder | claude-code-openai-wrapper
+#   hermes-agent | isms-builder | claude-code-openai-wrapper | ankra-cloud
 #
 # The server-side install checks live in ci/dry-run.sh; this script needs no
 # cluster.
@@ -383,6 +383,27 @@ CHECK
       fi
       echo "$(basename "${rendered_file}"): ${images}"
     done
+    ;;
+
+  ankra-cloud)
+    # ankra-cloud-ccm, -csi and -cosi, copied per release from
+    # ankraio/ankra-cloud-ccm and ankraio/ankra-cloud-csi. Rendered for 1.34,
+    # the floor of the CSI sidecars (external-provisioner v6).
+    kubeconform_kubernetes_version=1.34.0
+    cloud_driver_gate ankra-cloud-ccm --set api.existingSecret=ci-placeholder
+    cloud_driver_gate ankra-cloud-csi --set api.existingSecret=ci-placeholder
+    cloud_driver_gate ankra-cloud-cosi --set api.existingSecret=ci-placeholder
+
+    section "kubeconform ankra-cloud-csi with two replicas and the snapshot API, ankra-cloud-cosi with its classes"
+    helm template ci ankra-cloud-csi --namespace kube-system --kube-version "${kubeconform_kubernetes_version}" \
+      --api-versions snapshot.storage.k8s.io/v1/VolumeSnapshotClass \
+      --set api.existingSecret=ci-placeholder --set controller.replicas=2 \
+      > "${rendered}/ankra-cloud-csi-ha.yaml"
+    helm template ci ankra-cloud-cosi --namespace kube-system --kube-version "${kubeconform_kubernetes_version}" \
+      --api-versions objectstorage.k8s.io/v1alpha1/BucketClass \
+      --set api.existingSecret=ci-placeholder --set bucketClass.zone=fsn1 --set bucketAccessClass.enabled=true \
+      > "${rendered}/ankra-cloud-cosi-classes.yaml"
+    kubeconform_strict "${rendered}/ankra-cloud-csi-ha.yaml" "${rendered}/ankra-cloud-cosi-classes.yaml"
     ;;
 
   hermes-agent)

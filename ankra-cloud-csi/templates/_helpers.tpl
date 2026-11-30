@@ -52,3 +52,19 @@ helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
     secretName: {{ .Values.api.caBundle.existingSecret }}
 {{- end }}
 {{- end -}}
+
+{{/*
+The controller's affinity: controller.affinity, plus a preferred podAntiAffinity on the hostname when more than one
+replica runs, controller.spreadAcrossNodes is on and controller.affinity has no podAntiAffinity of its own.
+*/}}
+{{- define "ankra-cloud-csi.controllerAffinity" -}}
+{{- $affinity := deepCopy (.Values.controller.affinity | default dict) -}}
+{{- if and .Values.controller.spreadAcrossNodes (gt (int .Values.controller.replicas) 1) (not (hasKey $affinity "podAntiAffinity")) -}}
+{{- $selector := dict "matchLabels" (dict "app.kubernetes.io/name" (include "ankra-cloud-csi.name" .) "app.kubernetes.io/instance" .Release.Name "app.kubernetes.io/component" "controller") -}}
+{{- $term := dict "weight" 100 "podAffinityTerm" (dict "topologyKey" "kubernetes.io/hostname" "labelSelector" $selector) -}}
+{{- $_ := set $affinity "podAntiAffinity" (dict "preferredDuringSchedulingIgnoredDuringExecution" (list $term)) -}}
+{{- end -}}
+{{- if $affinity -}}
+{{- toYaml $affinity -}}
+{{- end -}}
+{{- end -}}
