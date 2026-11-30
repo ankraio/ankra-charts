@@ -6,8 +6,8 @@ release:
   name: ut
   namespace: kube-system
 chart:
-  version: 0.1.0
-  appVersion: v4.17.0
+  version: 0.2.0
+  appVersion: v4.22.0
 set:
   credentials.token: dop_v1_test
 
@@ -55,7 +55,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[4].image
-          value: docker.io/digitalocean/do-csi-plugin:v4.17.0
+          value: docker.io/digitalocean/do-csi-plugin:v4.22.0
 
   - it: pins the plugin image by digest when set
     template: templates/controller-statefulset.yaml
@@ -91,3 +91,85 @@ tests:
           content:
             key: node-role.kubernetes.io/control-plane
             effect: NoSchedule
+
+  - it: pins every controller image by digest by default
+    template: templates/controller-statefulset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.k8s.io/sig-storage/csi-provisioner@sha256:a4b0b1a37605b7b04a293e136edf7006ec1786a8eb3f4e5a945f81d667dcc371
+      - equal:
+          path: spec.template.spec.containers[1].image
+          value: registry.k8s.io/sig-storage/csi-attacher@sha256:d1a26170efed45491074ca4545c81844eee2b9043fb885ac01fb4aed6f8b72d2
+      - equal:
+          path: spec.template.spec.containers[2].image
+          value: registry.k8s.io/sig-storage/csi-snapshotter@sha256:42af0929bcd60a43499825c078a60ff0534e08af8fbeb283aa391be40feb9f3e
+      - equal:
+          path: spec.template.spec.containers[3].image
+          value: registry.k8s.io/sig-storage/csi-resizer@sha256:ea1d25e23479000c7e8eeb92d827df66258df4e482ca054c5e7ce3fc0f5c41a5
+      - equal:
+          path: spec.template.spec.containers[4].image
+          value: docker.io/digitalocean/do-csi-plugin@sha256:30178a778dc72794c4a8f3d6d25e37f0ad231481cf488db27c3f9e0b599c7743
+
+  - it: falls back to the sidecar tag when its digest is cleared
+    template: templates/controller-statefulset.yaml
+    set:
+      images.provisioner.digest: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.k8s.io/sig-storage/csi-provisioner:v6.3.0
+
+  - it: runs the whole controller pod as a non-root user
+    template: templates/controller-statefulset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 65532
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+
+  - it: restricts every controller container
+    template: templates/controller-statefulset.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value: &restricted
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop:
+                - ALL
+      - equal:
+          path: spec.template.spec.containers[1].securityContext
+          value: *restricted
+      - equal:
+          path: spec.template.spec.containers[2].securityContext
+          value: *restricted
+      - equal:
+          path: spec.template.spec.containers[3].securityContext
+          value: *restricted
+      - equal:
+          path: spec.template.spec.containers[4].securityContext
+          value: *restricted
+
+  - it: appends controller.extraArgs to the plugin flags
+    template: templates/controller-statefulset.yaml
+    set:
+      controller.extraArgs:
+        - --attach-volume-directly=false
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[4].args
+          content: --attach-volume-directly=false
+      - equal:
+          path: spec.template.spec.containers[4].args[0]
+          value: --endpoint=$(CSI_ENDPOINT)

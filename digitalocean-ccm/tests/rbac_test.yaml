@@ -26,13 +26,26 @@ tests:
           content:
             apiGroups: [""]
             resources: ["nodes"]
-            verbs: ["*"]
+            verbs: ["get", "list", "watch", "update", "patch", "delete"]
       - contains:
           path: rules
           content:
             apiGroups: [""]
             resources: ["services"]
             verbs: ["list", "patch", "update", "watch"]
+
+  - it: grants no wildcard verbs
+    template: templates/clusterrole.yaml
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["nodes"]
+            verbs: ["*"]
+      - notMatchRegex:
+          path: rules[2].verbs[0]
+          pattern: '^\*$'
 
   - it: binds the ClusterRole to the chart ServiceAccount
     template: templates/clusterrolebinding.yaml

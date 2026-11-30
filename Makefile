@@ -82,7 +82,7 @@ template:
 	@$(HELM) template do-ccm digitalocean-ccm \
 		--set credentials.token=ci \
 		> /tmp/rendered/digitalocean-ccm.yaml
-	@$(HELM) template do-csi digitalocean-csi \
+	@$(HELM) template do-csi digitalocean-csi --kube-version 1.34.0 \
 		--set credentials.token=ci \
 		> /tmp/rendered/digitalocean-csi.yaml
 	@$(HELM) template psono psono \

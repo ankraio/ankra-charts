@@ -24,6 +24,10 @@ spec:
     spec:
       {{- include "digitalocean-csi.imagePullSecrets" . | nindent 6 }}
       serviceAccountName: {{ include "digitalocean-csi.fullname" . }}-snapshot-controller-sa
+      {{- with .Values.snapshotController.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.snapshotController.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -36,6 +40,10 @@ spec:
         - name: snapshot-controller
           image: {{ include "digitalocean-csi.image" (dict "image" .Values.images.snapshotController "context" .) }}
           imagePullPolicy: {{ .Values.images.snapshotController.pullPolicy }}
+          {{- with .Values.snapshotController.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           args:
             - "--v={{ .Values.snapshotController.logVerbosity }}"
           resources:

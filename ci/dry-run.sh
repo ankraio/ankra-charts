@@ -124,9 +124,10 @@ apply_crds() {
 }
 
 kubernetes_minor="$(cut -d. -f2 <<< "${kubernetes_version}")"
-# upcloud-csi 0.5.0 requires Kubernetes 1.34+ (external-provisioner v6), so the
-# upcloud charts run on the 1.34-1.36 legs and every other chart on 1.27-1.31,
-# the minors each chart was gated on under GitHub Actions.
+# upcloud-csi 0.5.0 and digitalocean-csi 0.2.0 require Kubernetes 1.34+
+# (external-provisioner v6), so the upcloud and digitalocean charts run on the
+# 1.34-1.36 legs and every other chart on 1.27-1.31, the minors each chart was
+# gated on under GitHub Actions.
 if (( kubernetes_minor >= 34 )); then
   section "upcloud-ccm and upcloud-csi"
   create_namespace ccm-ci
@@ -139,6 +140,13 @@ if (( kubernetes_minor >= 34 )); then
     --set credentials.username=ci --set credentials.password=ci \
     --set storageClasses.defaultClass=maxiops > /dev/null
 
+  section "digitalocean-ccm and digitalocean-csi"
+  create_namespace do-ccm-ci
+  helm install ccm digitalocean-ccm --namespace do-ccm-ci --dry-run=server --set credentials.token=ci > /dev/null
+  apply_crds digitalocean-csi/crds/
+  create_namespace do-csi-ci
+  helm install csi digitalocean-csi --namespace do-csi-ci --dry-run=server --set credentials.token=ci > /dev/null
+
   # kamaji's controller needs cert-manager, which this apiserver does not have,
   # so only its CRDs are checked here: the apiserver accepts every schema and
   # validation rule and establishes all three (TenantControlPlane is ~750 KiB).
@@ -147,12 +155,10 @@ if (( kubernetes_minor >= 34 )); then
   kubectl get crd tenantcontrolplanes.kamaji.clastix.io datastores.kamaji.clastix.io \
     kubeconfiggenerators.kamaji.clastix.io
 else
-  section "digitalocean-ccm and digitalocean-csi"
+  # digitalocean-ccm still supports 1.27+; only the CSI chart moved to 1.34.
+  section "digitalocean-ccm"
   create_namespace do-ccm-ci
   helm install ccm digitalocean-ccm --namespace do-ccm-ci --dry-run=server --set credentials.token=ci > /dev/null
-  apply_crds digitalocean-csi/crds/
-  create_namespace do-csi-ci
-  helm install csi digitalocean-csi --namespace do-csi-ci --dry-run=server --set credentials.token=ci > /dev/null
 
   section "hermes-agent"
   create_namespace hermes-ci

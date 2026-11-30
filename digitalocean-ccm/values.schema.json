@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ankra.io/schemas/digitalocean-ccm/values.schema.json",
+  "title": "digitalocean-ccm values",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "global": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "imageRegistry": { "type": "string" },
+        "imagePullSecrets": { "type": "array" }
+      }
+    },
+    "namespaceOverride": { "type": "string" },
+    "commonLabels": { "type": "object" },
+    "commonAnnotations": { "type": "object" },
+    "replicaCount": { "type": "integer", "minimum": 0 },
+    "leaderElect": { "type": "boolean" },
+    "imagePullSecrets": { "type": "array" },
+    "images": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "ccm": { "$ref": "#/$defs/image" }
+      },
+      "required": ["ccm"]
+    },
+    "credentials": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "create": { "type": "boolean" },
+        "existingSecret": { "type": "string" },
+        "tokenKey": { "type": "string", "minLength": 1 },
+        "token": { "type": "string" }
+      },
+      "required": ["create", "existingSecret", "tokenKey"]
+    },
+    "region": { "type": "string" },
+    "vpcID": { "type": "string" },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "annotations": { "type": "object" },
+        "automountServiceAccountToken": { "type": "boolean" }
+      },
+      "required": ["create", "automountServiceAccountToken"]
+    },
+    "rbac": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "create": { "type": "boolean" }
+      },
+      "required": ["create"]
+    },
+    "priorityClassName": { "type": "string" },
+    "tolerations": { "type": "array" },
+    "nodeSelector": { "type": "object" },
+    "affinity": { "type": "object" },
+    "hostNetwork": { "type": "boolean" },
+    "dnsPolicy": {
+      "type": "string",
+      "enum": ["Default", "ClusterFirst", "ClusterFirstWithHostNet", "None"]
+    },
+    "terminationGracePeriodSeconds": { "type": "integer", "minimum": 0 },
+    "revisionHistoryLimit": { "type": "integer", "minimum": 0 },
+    "updateStrategy": { "type": "object" },
+    "podSecurityContext": { "type": "object" },
+    "securityContext": { "type": "object" },
+    "resources": { "type": "object" },
+    "extraEnv": { "type": "array" },
+    "extraArgs": { "type": "array", "items": { "type": "string" } },
+    "podAnnotations": { "type": "object" },
+    "podLabels": { "type": "object" },
+    "podDisruptionBudget": { "type": "object" },
+    "securePort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+    "livenessProbe": { "$ref": "#/$defs/probe" },
+    "readinessProbe": { "$ref": "#/$defs/probe" },
+    "logVerbosity": { "type": "integer", "minimum": 0 },
+    "terminationMessagePolicy": {
+      "type": "string",
+      "enum": ["File", "FallbackToLogsOnError"]
+    }
+  },
+  "required": ["images", "credentials", "serviceAccount", "rbac", "securePort"],
+  "$defs": {
+    "probe": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["enabled"]
+    },
+    "image": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "registry": { "type": "string", "minLength": 1 },
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^(|sha256:[a-f0-9]{64})$" },
+        "pullPolicy": { "type": "string", "enum": ["IfNotPresent", "Always", "Never"] }
+      },
+      "required": ["registry", "repository", "pullPolicy"]
+    }
+  }
+}
