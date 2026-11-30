@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "ankra-cloud-ccm values",
+  "description": "Types of the values the chart reads. Keys the chart does not know are allowed, so a values file written for another chart version still renders.",
+  "type": "object",
+  "properties": {
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "replicas": { "type": "integer", "minimum": 0 },
+    "clusterName": { "type": "string", "minLength": 1 },
+    "api": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "minLength": 1 },
+        "existingSecret": { "type": "string" },
+        "token": { "type": "string" },
+        "caBundle": { "type": "string" },
+        "existingSecretHasCABundle": { "type": "boolean" }
+      }
+    },
+    "loadBalancer": {
+      "type": "object",
+      "properties": {
+        "networkID": { "type": "string" },
+        "zone": { "type": "string" },
+        "highAvailability": {
+          "anyOf": [
+            { "type": "boolean" },
+            { "type": "string", "enum": ["auto", "true", "false"] }
+          ]
+        }
+      }
+    },
+    "extraArgs": { "type": "array", "items": { "type": "string" } },
+    "logVerbosity": { "type": "integer", "minimum": 0 },
+    "resources": { "type": "object" },
+    "hostNetwork": { "type": "boolean" },
+    "priorityClassName": { "type": "string" },
+    "nodeSelector": { "type": "object" },
+    "affinity": { "type": "object" },
+    "tolerations": { "type": "array" },
+    "podSecurityContext": { "type": "object" },
+    "securityContext": { "type": "object" }
+  }
+}
