@@ -10,6 +10,47 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.5.0-rc.1] - 2026-11-30
+
+A pre-release: the platform's chart float skips versions with a `-`, so a new
+Ankra Cloud cluster does not move onto it. It is installed by its exact version
+until provisioning, attach, resize and snapshots are proven on a real cluster
+(bead ankra-1yp20.13.18); the same content is then released as 0.5.0.
+
+### Security
+
+- The six Kubernetes CSI sidecars move to their current releases, pinned by
+  tag and digest, clearing CVE-2025-68121 and CVE-2026-33186 (CRITICAL), which
+  every earlier chart carries:
+
+  | Sidecar | Before | Now |
+  | --- | --- | --- |
+  | csi-provisioner | v5.2.0 | v6.4.1 |
+  | csi-attacher | v4.8.1 | v4.13.1 |
+  | csi-resizer | v1.13.2 | v2.3.1 |
+  | csi-snapshotter | v8.2.1 | v8.7.1 |
+  | csi-node-driver-registrar | v2.13.0 | v2.18.1 |
+  | livenessprobe | v2.15.0 | v2.20.1 |
+
+### Changed
+
+- `kubeVersion` is `>=1.34.0-0`: external-provisioner v6 and external-resizer
+  v2 need the `storage.k8s.io/v1` VolumeAttributesClass API. Ankra Cloud offers
+  Kubernetes 1.35 to 1.37.
+- The controller's ClusterRole adds `update` on `volumesnapshots`
+  (external-provisioner's finalizer that keeps a snapshot while a volume is
+  restored from it) and `update`/`patch` on `volumegroupsnapshotcontents` and
+  their status (external-snapshotter v8 runs its group snapshot controller
+  whenever those CRDs exist), as the sidecars' own RBAC asks.
+
+Source: ankraio/ankra-cloud-csi#20.
+
+### Upgrading
+
+- Needs Kubernetes 1.34 or newer; Helm refuses the chart on an older cluster.
+- Every flag the chart passes exists in the new releases, and no value
+  changes. The controller and the node DaemonSet roll once.
+
 ## [0.4.0] - 2026-11-30
 
 ### Security

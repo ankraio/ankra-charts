@@ -100,3 +100,12 @@ tests:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+
+  - it: pins both node sidecars by digest
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[1].image
+          pattern: "^registry.k8s.io/sig-storage/csi-node-driver-registrar:v2\\.[0-9.]+@sha256:[0-9a-f]{64}$"
+      - matchRegex:
+          path: spec.template.spec.containers[2].image
+          pattern: "^registry.k8s.io/sig-storage/livenessprobe:v2\\.[0-9.]+@sha256:[0-9a-f]{64}$"

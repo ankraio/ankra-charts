@@ -104,7 +104,7 @@ template:
 		--namespace isms \
 		--set secrets.existingSecret=isms-credentials \
 		> /tmp/rendered/isms-builder.yaml
-	@$(HELM) template ankra-cloud-csi ankra-cloud-csi \
+	@$(HELM) template ankra-cloud-csi ankra-cloud-csi --kube-version 1.34.0 \
 		--namespace kube-system \
 		--set api.existingSecret=ankra-cloud-csi-api \
 		> /tmp/rendered/ankra-cloud-csi.yaml
