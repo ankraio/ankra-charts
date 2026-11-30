@@ -19,6 +19,30 @@ Point an OpenAI client at it:
   (in-cluster; use kubectl port-forward svc/{{ include "claude-code-openai-wrapper.fullname" . }} {{ .Values.service.port }} to try it locally)
 {{- end }}
 
+{{- if eq .Values.auth.method "session" }}
+
+WARNING: auth.method=session - PERSONAL, SINGLE-USER USE ONLY.
+  This release authenticates to Claude as one person's Claude subscription.
+  A Pro/Max subscription belongs to that person under Anthropic's consumer
+  terms; serving it to other people as an API puts the account at risk. Point
+  only your own tools at it. For a team, a product or customers, use auth.method=api-key,
+  bedrock or vertex.
+{{- end }}
+
+API protection:
+{{- if include "claude-code-openai-wrapper.apiKeyRequired" . }}
+  Reachable beyond namespace {{ .Release.Namespace }} ({{ join "; " (include "claude-code-openai-wrapper.exposureReasons" . | fromJsonArray) }}),
+  so the pod reads API_KEY from Secret {{ include "claude-code-openai-wrapper.secretName" . }} and will not start
+  without it. Clients send it as "Authorization: Bearer <API_KEY>".
+{{- else if include "claude-code-openai-wrapper.exposed" . }}
+  WARNING: reachable beyond namespace {{ .Release.Namespace }} ({{ join "; " (include "claude-code-openai-wrapper.exposureReasons" . | fromJsonArray) }})
+  and API_KEY is not enforced. Without API_KEY in the Secret, anyone who can
+  reach it can run Claude Code's Read/Write/Bash tools inside this pod.
+{{- else }}
+  Only pods in namespace {{ .Release.Namespace }} can reach the API. Without API_KEY in
+  the Secret they need no key; add one to require "Authorization: Bearer <API_KEY>".
+{{- end }}
+
 Secrets:
 {{- if .Values.externalSecret.enabled }}
   Delivered by the External Secrets Operator into {{ include "claude-code-openai-wrapper.secretName" . }}.

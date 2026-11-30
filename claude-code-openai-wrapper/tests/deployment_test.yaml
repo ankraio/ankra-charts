@@ -201,3 +201,71 @@ tests:
           content:
             name: CLAUDE_CODE_USE_BEDROCK
             value: "1"
+
+  - it: reads API_KEY through a non-optional secretKeyRef once another namespace is admitted
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: claude-credentials
+      networkPolicy.ingress.allowedNamespaces: [hermes]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: claude-credentials
+                key: API_KEY
+                optional: false
+
+  - it: reads API_KEY from the ExternalSecret target behind an Ingress
+    template: templates/deployment.yaml
+    set:
+      externalSecret.enabled: true
+      externalSecret.secretStoreRef.name: vault
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: wrapper-tls
+          hosts: [claude-wrapper.local]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: ut-claude-code-openai-wrapper-secrets
+                key: API_KEY
+                optional: false
+
+  - it: leaves API_KEY optional for same-namespace callers
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: claude-credentials
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: claude-credentials
+                key: API_KEY
+                optional: false
+
+  - it: does not force API_KEY when exposure is explicitly waived
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: claude-credentials
+      service.type: LoadBalancer
+      hardening.allowUnauthenticatedAccess: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_KEY
+            valueFrom:
+              secretKeyRef:
+                name: claude-credentials
+                key: API_KEY
+                optional: false
