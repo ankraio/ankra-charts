@@ -1,0 +1,102 @@
+suite: gateway api standard channel
+templates:
+  - templates/gateway.networking.k8s.io_backendtlspolicies.yaml
+  - templates/gateway.networking.k8s.io_gatewayclasses.yaml
+  - templates/gateway.networking.k8s.io_gateways.yaml
+  - templates/gateway.networking.k8s.io_grpcroutes.yaml
+  - templates/gateway.networking.k8s.io_httproutes.yaml
+  - templates/gateway.networking.k8s.io_listenersets.yaml
+  - templates/gateway.networking.k8s.io_referencegrants.yaml
+  - templates/gateway.networking.k8s.io_tcproutes.yaml
+  - templates/gateway.networking.k8s.io_tlsroutes.yaml
+  - templates/gateway.networking.k8s.io_udproutes.yaml
+  - templates/gateway.networking.k8s.io_vap_safeupgrades.yaml
+release:
+  name: gateway-api-crds
+  namespace: gateway-system
+tests:
+  - it: renders one CRD per CRD file, all kept on uninstall
+    templates:
+      - templates/gateway.networking.k8s.io_backendtlspolicies.yaml
+      - templates/gateway.networking.k8s.io_gatewayclasses.yaml
+      - templates/gateway.networking.k8s.io_gateways.yaml
+      - templates/gateway.networking.k8s.io_grpcroutes.yaml
+      - templates/gateway.networking.k8s.io_httproutes.yaml
+      - templates/gateway.networking.k8s.io_listenersets.yaml
+      - templates/gateway.networking.k8s.io_referencegrants.yaml
+      - templates/gateway.networking.k8s.io_tcproutes.yaml
+      - templates/gateway.networking.k8s.io_tlsroutes.yaml
+      - templates/gateway.networking.k8s.io_udproutes.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.annotations["gateway.networking.k8s.io/channel"]
+          value: standard
+      - equal:
+          path: metadata.annotations["gateway.networking.k8s.io/bundle-version"]
+          value: v1.7.0
+      - equal:
+          path: spec.group
+          value: gateway.networking.k8s.io
+
+  - it: serves the versions Traefik reads
+    template: templates/gateway.networking.k8s.io_httproutes.yaml
+    asserts:
+      - contains:
+          path: spec.versions
+          content:
+            name: v1
+            served: true
+            storage: true
+          any: true
+      - contains:
+          path: spec.versions
+          content:
+            name: v1beta1
+            served: true
+            storage: false
+          any: true
+
+  - it: keeps ReferenceGrant stored as v1beta1
+    template: templates/gateway.networking.k8s.io_referencegrants.yaml
+    asserts:
+      - contains:
+          path: spec.versions
+          content:
+            name: v1beta1
+            served: true
+            storage: true
+          any: true
+
+  - it: ships the safe-upgrades admission policy and its binding, kept on uninstall
+    template: templates/gateway.networking.k8s.io_vap_safeupgrades.yaml
+    asserts:
+      - hasDocuments:
+          count: 2
+      - documentIndex: 0
+        isKind:
+          of: ValidatingAdmissionPolicy
+      - documentIndex: 1
+        isKind:
+          of: ValidatingAdmissionPolicyBinding
+      - equal:
+          path: metadata.name
+          value: safe-upgrades.gateway.networking.k8s.io
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - documentIndex: 1
+        equal:
+          path: spec.validationActions
+          value:
+            - Deny
+      - documentIndex: 0
+        equal:
+          path: spec.failurePolicy
+          value: Fail
