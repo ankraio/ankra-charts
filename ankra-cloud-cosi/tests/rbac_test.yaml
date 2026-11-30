@@ -1,0 +1,46 @@
+suite: rbac
+templates:
+  - templates/rbac.yaml
+release:
+  name: ankra-cloud-cosi
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud-csi-api
+
+tests:
+  - it: lets the sidecar get, create, update and delete the Secret a BucketAccess names, and never list or watch Secrets
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "create", "update", "delete"]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+
+  - it: only reads the classes
+    documentIndex: 1
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["objectstorage.k8s.io"]
+            resources: ["bucketclasses", "bucketaccessclasses"]
+            verbs: ["get", "list", "watch"]
+
+  - it: keeps the leader election lease in the release namespace
+    documentIndex: 3
+    asserts:
+      - isKind:
+          of: Role
+      - equal:
+          path: metadata.namespace
+          value: kube-system

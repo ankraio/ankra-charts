@@ -33,15 +33,40 @@ Source of truth: [github.com/ankraio/ankra-cloud-csi](https://github.com/ankraio
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-cosi oci://share.ankra.cloud/charts/ankra-cloud-cosi --version 0.1.0 -n kube-system \
+helm install ankra-cloud-cosi oci://share.ankra.cloud/charts/ankra-cloud-cosi --version 0.2.0 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api --set bucketClass.zone=<zone>
 ```
 
 It runs one Deployment: the driver and the upstream `objectstorage-sidecar` (pinned by digest), with the RBAC the
-sidecar needs. With `bucketClass.zone` set it creates the `ankra-objects` BucketClass, and it creates the
-`ankra-objects-key` BucketAccessClass; both only when the cluster serves the COSI API.
+sidecar needs. With `bucketClass.zone` set it creates the `ankra-objects` BucketClass. It creates the
+`ankra-objects-key` BucketAccessClass only with `bucketAccessClass.enabled=true`; read
+[Who gets the key](#who-gets-the-key) first. Both are rendered only when the cluster serves the COSI API.
+
+## Who gets the key
+
+> **Warning:** every BucketAccess of a `cosi.ankra.cloud` BucketAccessClass gets the Ankra Cloud account's one S3
+> key in the zone. That key reads and writes **every** bucket of the account there: other claims' buckets, backup
+> buckets, buckets created outside Kubernetes. Whoever may create a BucketAccess, in any namespace, holds all of it.
+
+That is why the chart creates no BucketAccessClass by default. Before you set `bucketAccessClass.enabled=true` (or
+create your own class with `driverName: cosi.ankra.cloud`):
+
+- Grant `create` on `bucketaccesses` (API group `objectstorage.k8s.io`) only to the people and service accounts that
+  may hold the key. Kubernetes' built-in `admin` and `edit` roles do not cover the COSI resources, and the pinned COSI
+  controller install adds no aggregated roles, so only a role you wrote, or a wildcard role, grants it. Check with
+  `kubectl auth can-i create bucketaccesses.objectstorage.k8s.io --as=<user> -n <namespace>`, and review wildcard
+  ClusterRoles (`resources: ["*"]`).
+- The credentials Secret is written into the BucketAccess's namespace, so everyone who can read Secrets there can read
+  the key too.
+- Use a separate Ankra Cloud account (its own API token and its own release of this chart) for workloads that must not
+  see each other's objects, and keep backups where no BucketAccessClass hands the key out.
+
+The driver's own RBAC can get, create, update and delete Secrets by name in every namespace (the sidecar writes the
+credentials Secret wherever the BucketAccess is), but cannot list or watch them.
 
 ## Claim a bucket
+
+With the BucketAccessClass enabled (see above):
 
 ```yaml
 apiVersion: objectstorage.k8s.io/v1alpha1
@@ -77,13 +102,16 @@ addressing.
 | `bucketClass.zone` | `""` | The zone of the example BucketClass's buckets. The class is rendered only when set. |
 | `bucketClass.bucketNamePrefix` | `""` | Starts every bucket name of the class. Optional. |
 | `bucketClass.deletionPolicy` | `Delete` | `Delete` removes an empty bucket with its claim; the driver never deletes objects. |
+| `bucketAccessClass.enabled` | `false` | Create the `ankra-objects-key` BucketAccessClass. Every access of it gets the account's key in the zone; see [Who gets the key](#who-gets-the-key). |
+| `bucketAccessClass.name` | `ankra-objects-key` | Its name. |
 
 `values.yaml` documents the rest (image, sidecar, resources, scheduling).
 
 ## Limitations
 
 - **One key per account and zone.** Every BucketAccess in a zone gets the same key, and it opens all of the account's
-  buckets there. Revoking an access does not revoke the key.
+  buckets there. Revoking an access does not revoke the key. The Ankra Cloud API has no per-bucket or scoped keys and
+  no bucket policies yet, so the driver cannot hand out narrower ones.
 - **The bucket name in the Secret.** COSI writes the Kubernetes Bucket object's name into `spec.bucketName`. It
   differs from the real bucket name when the zone requires a bucket prefix, when `bucketNamePrefix` is set, or when the
   name is longer than 63 characters. Read the real name from the Bucket's `status.bucketID` (`<zone>/<bucket name>`).
