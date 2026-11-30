@@ -39,7 +39,9 @@ rules:
   - apiGroups: [""]
     resources: ["configmaps"]
     verbs: ["get", "list", "watch"]
-  - apiGroups: [""]
-    resources: ["secrets"]
-    verbs: ["get", "list", "watch"]
+  {{- /* No Secrets rule: neither upstream v1.2.3 nor Ankra's patches read a
+         Secret. The API credentials arrive as environment variables, and
+         --use-service-account-credentials obtains controller tokens through
+         the TokenRequest API (serviceaccounts/token above), not token
+         Secrets. */}}
 {{- end }}
