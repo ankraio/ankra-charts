@@ -1,0 +1,62 @@
+suite: deployment
+templates:
+  - templates/deployment.yaml
+release:
+  name: ankra-cloud-cosi
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud-csi-api
+
+tests:
+  - it: runs as non-root with a read-only root file system and no capabilities in both containers
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      - equal:
+          path: spec.template.spec.containers[1].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+  - it: pins the sidecar by digest
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[1].image
+          pattern: "@sha256:[0-9a-f]{64}$"
+
+  - it: gives both containers requests and a memory limit
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[0].resources.limits.memory
+      - exists:
+          path: spec.template.spec.containers[1].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[1].resources.limits.memory
+
+  - it: reads the API token from the existing Secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ANKRA_CLOUD_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: ankra-cloud-csi-api
+                key: token

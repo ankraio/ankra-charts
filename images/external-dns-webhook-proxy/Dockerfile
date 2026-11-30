@@ -6,13 +6,19 @@
 # prints --webhook-provider-url unmasked in its INFO config dump on every
 # start, before --log-level takes effect; see README.md.
 #
-# image-version: v0.2.0
+# image-version: v0.2.1
 # The published tag is read from the line above by the build workflow. Bump it
 # with every change to this directory: consumers pin the tag AND the digest.
 
 # --platform=$BUILDPLATFORM keeps the compiler and the tests on the builder's
 # own architecture; the binary is cross-compiled for $TARGETARCH.
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine@sha256:8ac98ca534ac3f51e1f420a1dd2c15e74c75cfa0f23f3ad27eb5d7236c349a0c AS build
+#
+# The toolchain is pinned to a patch release (and the image by digest): the Go
+# standard library is linked into the binary, so its CVEs are this image's
+# CVEs. v0.2.0 was built with Go 1.26.8 and carried four HIGH stdlib findings
+# fixed in 1.26.9 and 1.26.10; v0.2.1 is the same code built with 1.26.11.
+# go.mod's toolchain line names the same release.
+FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS build
 
 ARG TARGETOS
 ARG TARGETARCH

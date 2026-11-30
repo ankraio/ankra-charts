@@ -2,6 +2,111 @@
 
 All notable changes to the `hermes-agent` chart.
 
+## 0.4.0 - 2026-11-30
+
+### Changed
+
+- **Hermes v0.23.5** (from v2026.8.27), pinned by its multi-arch index digest
+  (`sha256:bc79a80f...`, amd64 and arm64). Upstream moved from CalVer tags to
+  semver after v2026.9.24. What that means for the chart:
+  - The image ships its own Chromium (v0.22) and the old `browser_*` tools and
+    agent-browser are gone (v0.23); browser automation runs on `browser_exec`.
+    The chart sets `config.values.browser.chromium_args: [--no-sandbox]`,
+    because Hermes adds that flag itself only as root or under Docker and the
+    bundled Chromium cannot use its sandbox in this pod.
+  - The optional `browser.cdp` sidecar is now wired with `BROWSER_CDP_URL`; the
+    agent no longer probes `127.0.0.1:9222` on its own.
+  - The image installs catalog "default" plugins and on-demand dependencies at
+    boot (v0.22). The chart keeps that off, as earlier images did, with
+    `HERMES_DISABLE_LAZY_INSTALLS=1`; `lazyInstalls.enabled=true` allows it, and
+    so does `camofox.enabled`, because Camofox support is now a catalog plugin.
+  - `security.tirith_*` was removed upstream (v0.22) and is gone from the
+    defaults; `HERMES_HUMAN_DELAY_MODE` is no longer read and is gone from
+    `env`.
+  - The `apiServer` startup probe allows ten minutes instead of five.
+- **`mcp.servers` now reaches Hermes.** It is merged into `config.yaml` as
+  `mcp_servers`, the only place Hermes reads MCP servers. Chart 0.3.x wrote an
+  `mcp.json` into `HERMES_HOME`, which Hermes never read, so servers declared
+  there did not load. `bootstrap.mcpKey` is kept but ignored. With
+  `config.raw`, declare `mcp_servers` in the raw config; combining it with
+  `mcp.servers` is refused.
+- **Browser sidecar image refreshed** to `chromedp/headless-shell:stable` at
+  Chromium 159.0.8154.34 (index digest `sha256:5bb2432d...`), from a digest
+  frozen since 2026-08-18.
+- **Camofox targets upstream v1.19.0**, the first release that builds for amd64
+  and arm64 and runs as a non-root user. `camofox.securityContext` now runs it
+  as uid 1000, group 0, and running it as root is refused under hardening. No
+  Ankra build of the image has been published yet, so `camofox.image.digest`
+  stays empty and enabling the sidecar is still refused until one is pinned.
+
+### Security
+
+- **The bootstrap files are a Secret, not a ConfigMap.** `config.yaml` and
+  `SOUL.md` (including `config.raw` and `mcp.servers.*.headers`/`env`) were
+  rendered into a ConfigMap readable by anyone with `get configmaps` in the
+  namespace. They now ship in a Secret with the same name
+  (`<fullname>-config`), mounted read-only at the same path; the init container
+  copies the files into the volume owned by the agent user with mode `0600`.
+  `bootstrap.existingSecret` supplies them from a Secret you manage;
+  `bootstrap.existingConfigMap` still works. MCP entries can reference
+  `${VAR}` from the pod environment so a token never has to be in values.
+- **The RBAC guard refuses more than a literal `*`.** With `rbac.create=true`
+  the render now refuses `secrets` (any verb), `pods/exec`, `pods/attach`,
+  `pods/portforward`, `pods/ephemeralcontainers`, `serviceaccounts/token`,
+  `nodes/proxy` and the `escalate`, `bind` and `impersonate` verbs (waiver
+  `hardening.allowSensitiveRbac`), `rbac.clusterWide=true` (waiver
+  `hardening.allowClusterWideRbac`), and resource wildcards such as `pods/*`
+  (waiver `hardening.allowWildcardRbac`).
+- **Packages fetched at pod start must be pinned.** `npm.packages` entries and
+  MCP servers launched with `npx`, `bunx`, `pnpx` or `uvx` must name an exact
+  version; `@latest`, ranges and bare names are refused (waiver
+  `hardening.allowUnpinnedPackages`). The examples now pin
+  `@playwright/mcp@0.0.86` and `camoufox@0.5.9`.
+- **An Ingress without `ingress.tls` is refused** (waiver
+  `hardening.allowIngressWithoutTls`).
+
+### Removed
+
+- **Operator mode.** It rendered `HermesTenant` objects for a controller that
+  was never published, so nothing ever reconciled them, and the tenants'
+  `chartValues` skipped every guardrail. Every install also put the
+  `hermestenants.hermes.ai` CRD into the cluster. `operator.enabled=true` is
+  now refused, `crds/` and `values-examples/operator.yaml` are gone. The other
+  `operator.*` keys are still accepted and ignored, so 0.3.x values validate.
+
+### Upgrading
+
+- **The bootstrap ConfigMap becomes a Secret.** Helm deletes the
+  `<fullname>-config` ConfigMap and creates a Secret of the same name; the pod
+  rolls once. Nothing to do unless something else read that ConfigMap.
+- **`mcp.servers` starts working.** Servers you declared in 0.3.x load for the
+  first time on upgrade. Review them, and pin `npx`/`uvx` packages to exact
+  versions or the render is refused.
+- **`npm.packages`** must carry exact versions (`left-pad@1.3.0`).
+- **`rbac.rules`** granting Secrets, exec/attach/port-forward, token minting,
+  `nodes/proxy` or escalate/bind/impersonate, or `rbac.clusterWide=true`, need
+  the matching waiver.
+- **Ingress without TLS** needs `ingress.tls` or
+  `hardening.allowIngressWithoutTls=true`.
+- **Operator mode:** `operator.enabled=true` fails; install one release per
+  agent. Helm never deletes CRDs, so `hermestenants.hermes.ai` stays where an
+  earlier version installed it: `kubectl get hermestenants -A`, then
+  `kubectl delete crd hermestenants.hermes.ai`.
+- **Hermes itself:** v0.23.5 migrates `config.yaml` on first boot (for
+  example it drops `security.tirith_*`). With `bootstrap.overwrite=true` (the
+  default) the chart rewrites the file on every start, so keep Hermes-specific
+  settings in `config.values`. Custom `config.values.browser` blocks must keep
+  `chromium_args: [--no-sandbox]` or the bundled browser will not start.
+  Hermes now caps `agent.max_turns` only when set; the chart's default of 90
+  still applies.
+
+## 0.3.1 - 2026-08-30
+
+### Changed
+
+- Hermes v2026.8.27 (from v2026.8.16), pinned by digest. Automated image
+  sync (`charts-hermes-sync`, #19); no template or values changes.
+
 ## 0.3.0 - 2026-08-23
 
 ### Added

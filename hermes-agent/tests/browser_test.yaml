@@ -65,38 +65,182 @@ tests:
           path: spec.template.spec.containers[1].securityContext.capabilities.drop
           content: ALL
 
-  - it: writes no mcp.json when no server is declared
+  - it: writes no mcp.json and no mcp_servers when no server is declared
     templates:
-      - templates/configmap.yaml
+      - templates/bootstrap-secret.yaml
     asserts:
       - isNull:
-          path: data["mcp.json"]
+          path: stringData["mcp.json"]
+      - notMatchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'mcp_servers'
 
-  - it: renders declared MCP servers in the shape the agent validates
+  - it: renders declared MCP servers into config.yaml, where Hermes reads them
     templates:
-      - templates/configmap.yaml
+      - templates/bootstrap-secret.yaml
     set:
       mcp.servers.camoufox.command: npx
       mcp.servers.camoufox.args:
         - "-y"
-        - "@playwright/mcp@latest"
+        - "@playwright/mcp@0.0.86"
+    asserts:
+      - isNull:
+          path: stringData["mcp.json"]
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: '(?m)^mcp_servers:\n  camoufox:\n    args:\n    - -y\n    - [''"]?@playwright/mcp@0.0.86[''"]?\n    command: npx$'
+
+  - it: merges mcp.servers into mcp_servers already in config.values
+    templates:
+      - templates/bootstrap-secret.yaml
+    set:
+      config.values.mcp_servers.time.command: uvx
+      config.values.mcp_servers.time.args: ["mcp-server-time==2025.9.25"]
+      mcp.servers.remote.url: https://mcp.example.com/sse
     asserts:
       - matchRegex:
-          path: data["mcp.json"]
-          pattern: '"\$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"'
+          path: stringData["config.yaml"]
+          pattern: '(?m)^  remote:\n    url: https://mcp.example.com/sse$'
       - matchRegex:
-          path: data["mcp.json"]
-          pattern: '"mcpServers"'
-      - matchRegex:
-          path: data["mcp.json"]
-          pattern: '"command": "npx"'
+          path: stringData["config.yaml"]
+          pattern: '(?m)^  time:$'
 
-  - it: seeds mcp.json into the agent home alongside config.yaml
+  - it: refuses mcp.servers next to config.raw
+    templates:
+      - templates/validate.yaml
+    set:
+      config.raw: "model: {}"
+      mcp.servers.remote.url: https://mcp.example.com/sse
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.servers cannot be combined with config.raw"
+
+  - it: no longer seeds an mcp.json the agent never read
     templates:
       - templates/deployment.yaml
     set:
       mcp.servers.camoufox.command: npx
     asserts:
+      - notMatchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'mcp.json'
+
+  - it: keeps MCP headers and env in a Secret, not a ConfigMap
+    templates:
+      - templates/bootstrap-secret.yaml
+    set:
+      mcp.servers.remote.url: https://mcp.example.com/sse
+      mcp.servers.remote.headers.Authorization: Bearer ci-placeholder
+    asserts:
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: ut-hermes-agent-config
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'Authorization: Bearer ci-placeholder'
+
+  - it: keeps config.raw in the Secret too
+    templates:
+      - templates/bootstrap-secret.yaml
+    set:
+      config.raw: |
+        model:
+          default: some/model
+    asserts:
+      - isKind:
+          of: Secret
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'default: some/model'
+
+  - it: mounts the bootstrap Secret read-only for the init container
+    templates:
+      - templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: bootstrap
+            secret:
+              secretName: ut-hermes-agent-config
+              defaultMode: 256
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: '^[a-f0-9]{64}$'
+
+  - it: hands the seeded files to the agent user, readable by it alone
+    templates:
+      - templates/deployment.yaml
+    set:
+      mcp.servers.camoufox.command: npx
+    asserts:
+      # Order matters: the init container has no CAP_FOWNER, so chmod after
+      # the chown fails (it did on kind), and so does chmod on a file the
+      # agent already owns from an earlier start, unless it is taken back.
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[0]
-          pattern: 'cp "/bootstrap/mcp.json" "/opt/data/mcp.json"'
+          pattern: 'chown 0:0 "/opt/data/config.yaml"; fi\n\s*cp "/bootstrap/config.yaml" "/opt/data/config.yaml"\n\s*chmod 0600 "/opt/data/config.yaml"\n\s*chown "\$\{HERMES_UID\}:\$\{HERMES_GID\}" "/opt/data/config.yaml"'
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'chown 0:0 "/opt/data/SOUL.md"; fi\n\s*cp "/bootstrap/SOUL.md" "/opt/data/SOUL.md"\n\s*chmod 0600 "/opt/data/SOUL.md"\n\s*chown "\$\{HERMES_UID\}:\$\{HERMES_GID\}" "/opt/data/SOUL.md"'
+
+  - it: renders no bootstrap Secret when an existing Secret supplies the files
+    templates:
+      - templates/bootstrap-secret.yaml
+    set:
+      bootstrap.existingSecret: hermes-bootstrap
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: mounts an existing bootstrap Secret
+    templates:
+      - templates/deployment.yaml
+    set:
+      bootstrap.existingSecret: hermes-bootstrap
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: bootstrap
+            secret:
+              secretName: hermes-bootstrap
+              defaultMode: 256
+
+  - it: still mounts an existing ConfigMap for values written for 0.3.x
+    templates:
+      - templates/deployment.yaml
+    set:
+      bootstrap.existingConfigMap: hermes-config
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: bootstrap
+            configMap:
+              name: hermes-config
+
+  - it: points the agent at the CDP sidecar when it runs
+    templates:
+      - templates/deployment.yaml
+    set:
+      browser.cdp.enabled: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BROWSER_CDP_URL
+            value: http://127.0.0.1:9222
+
+  - it: lets the bundled Chromium start without a user-namespace sandbox
+    templates:
+      - templates/bootstrap-secret.yaml
+    asserts:
+      - matchRegex:
+          path: stringData["config.yaml"]
+          pattern: '(?m)^  chromium_args:\n  - --no-sandbox$'
+      - notMatchRegex:
+          path: stringData["config.yaml"]
+          pattern: 'tirith'

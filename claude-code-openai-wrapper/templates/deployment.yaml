@@ -134,6 +134,18 @@ spec:
             - name: CLOUD_ML_REGION
               value: {{ .Values.auth.vertex.region | quote }}
             {{- end }}
+            {{- if include "claude-code-openai-wrapper.apiKeyRequired" . }}
+            # The API is reachable beyond this namespace, and upstream serves
+            # every endpoint unauthenticated when API_KEY is unset. Reading it
+            # through a non-optional secretKeyRef makes a Secret without the
+            # key a CreateContainerConfigError instead of an open API.
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "claude-code-openai-wrapper.secretName" . }}
+                  key: API_KEY
+                  optional: false
+            {{- end }}
             {{- range $key, $value := .Values.env }}
             - name: {{ $key }}
               value: {{ printf "%v" $value | quote }}

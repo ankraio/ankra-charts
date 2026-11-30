@@ -158,11 +158,3 @@ tests:
           value:
             - Ingress
 
-  - it: renders nothing in operator mode
-    set:
-      operator.enabled: true
-      operator.tenants:
-        - name: tenant-a
-    asserts:
-      - hasDocuments:
-          count: 0

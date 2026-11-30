@@ -163,12 +163,8 @@ else
   helm install hermes-api hermes-agent --namespace hermes-ci --dry-run=server \
     --set secrets.existingSecret=hermes-credentials \
     --set apiServer.enabled=true --set service.enabled=true \
-    --set ingress.enabled=true --set ingress.className=nginx > /dev/null
-  apply_crds hermes-agent/crds/
-  helm install hermes-operator hermes-agent --namespace hermes-ci --dry-run=server \
-    --values hermes-agent/values-examples/operator.yaml \
-    --set 'operator.tenants[0].namespace=hermes-ci' \
-    --set 'operator.tenants[1].namespace=hermes-ci' > /dev/null
+    --set ingress.enabled=true --set ingress.className=nginx \
+    --set 'ingress.tls[0].secretName=hermes-tls' --set 'ingress.tls[0].hosts[0]=hermes.local' > /dev/null
 
   section "isms-builder"
   create_namespace isms-ci
@@ -189,7 +185,8 @@ else
     --set secrets.existingSecret=claude-credentials > /dev/null
   helm install claude-wrapper-ingress claude-code-openai-wrapper --namespace claude-ci --dry-run=server \
     --set secrets.existingSecret=claude-credentials \
-    --set ingress.enabled=true --set ingress.className=nginx > /dev/null
+    --set ingress.enabled=true --set ingress.className=nginx \
+    --set 'ingress.tls[0].secretName=claude-wrapper-tls' --set 'ingress.tls[0].hosts[0]=claude-wrapper.local' > /dev/null
   helm install claude-wrapper-bedrock claude-code-openai-wrapper --namespace claude-ci --dry-run=server \
     --values claude-code-openai-wrapper/values-examples/bedrock.yaml > /dev/null
 

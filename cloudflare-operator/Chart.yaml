@@ -7,8 +7,8 @@ description: |
   Cloudflare Tunnel. Optionally renders a ClusterOriginIssuer for use with
   the cert-manager origin-ca-issuer.
 type: application
-version: 0.2.0
-appVersion: "0.13.1"
+version: 0.3.0
+appVersion: "0.14.0"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
@@ -39,7 +39,7 @@ annotations:
   artifacthub.io/license: Apache-2.0
   artifacthub.io/category: networking
   artifacthub.io/prerelease: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/maintainers: |
     - name: Ankra AB
       email: admin@ankra.io
@@ -47,7 +47,7 @@ annotations:
   artifacthub.io/operatorCapabilities: Basic Install
   artifacthub.io/images: |
     - name: cloudflare-operator
-      image: docker.io/adyanth/cloudflare-operator:0.13.1
+      image: docker.io/adyanth/cloudflare-operator:0.14.0@sha256:0550508c64096793e692189dcd7b05842f189d6ad179026359ce0a7409689582
   artifacthub.io/recommendations: |
     - url: https://artifacthub.io/packages/helm/cert-manager/cert-manager
   artifacthub.io/crds: |
@@ -85,11 +85,11 @@ annotations:
     - name: Chart (OCI)
       url: oci://ghcr.io/ankraio/ankra-charts/cloudflare-operator
   artifacthub.io/changes: |
-    - kind: fixed
-      description: CRDs only carry the cert-manager.io/inject-ca-from annotation when webhook.certManager.enabled is true, so bring-your-own-TLS installs no longer wire CRDs to a non-existent Certificate.
-    - kind: fixed
-      description: The sample ClusterTunnel now renders a real accountId (sampleClusterTunnel.accountId, falling back to credentials.accountId) and validates that one is set.
-    - kind: fixed
-      description: Deployment honors serviceAccount.automountServiceAccountToken instead of hardcoding true.
+    - kind: security
+      description: "The nine per-CRD viewer/editor/admin ClusterRoles no longer carry the aggregate-to-view/edit/admin labels by default, so namespace editors can no longer create Tunnels (and publish Services to the internet) through the built-in edit role. Opt back in with rbac.aggregateToDefaultRoles=true."
     - kind: changed
-      description: Added chart icon and ArtifactHub metadata parity (category, licenses, images, recommendations); corrected README/NOTES to state only ClusterTunnel uses a conversion webhook.
+      description: "Upstream adyanth/cloudflare-operator 0.13.1 -> 0.14.0 (Go toolchain and runtime CA bundle refresh, configurable secret key names apiTokenKey/apiKeyKey/emailKey in the Tunnel and ClusterTunnel CRDs), image pinned by digest."
+    - kind: fixed
+      description: "The optional NetworkPolicy admits the conversion webhook and probe ports from any source (the kube-apiserver and kubelet are not pods, so the old namespaceSelector did not match them) and allows IPv6 egress to the API server and api.cloudflare.com."
+    - kind: added
+      description: "README Security section: the operator's cluster-wide Secret, ConfigMap, Service and Deployment rights are upstream's design (no namespaced mode exists in 0.14.0), who can create tunnels, and what the NetworkPolicy allows."

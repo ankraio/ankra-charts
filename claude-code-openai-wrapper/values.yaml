@@ -14,10 +14,27 @@ hardening:
   # Permit root, writable root filesystem, added capabilities, privilege
   # escalation or a mounted ServiceAccount token.
   allowPrivilegedRuntime: false
-  # Permit an Ingress in front of the wrapper without API_KEY protection.
-  # Every endpoint behind it is then public, including POST /v1/tools/config,
-  # which switches on Claude Code's Read/Write/Bash tools inside the pod.
+  # Permit the wrapper to be reachable beyond its own namespace without
+  # API_KEY protection. "Reachable beyond" means any of: ingress.enabled, a
+  # LoadBalancer or NodePort Service, networkPolicy.ingress.allowedNamespaces
+  # naming another namespace, networkPolicy.ingress.extra, or no NetworkPolicy.
+  # Every endpoint is then open to those callers, including
+  # POST /v1/tools/config and /v1/messages, which run Claude Code's
+  # Read/Write/Bash tools inside the pod. Without this waiver an exposed
+  # release reads API_KEY through a non-optional secretKeyRef, so the pod does
+  # not start when the Secret lacks the key.
+  allowUnauthenticatedAccess: false
+  # Deprecated alias of allowUnauthenticatedAccess, kept so values written for
+  # chart 0.2.x keep working. Either one waives the rule.
   allowUnauthenticatedIngress: false
+  # Permit an Ingress without ingress.tls (bearer token and prompts in clear
+  # text). Set it when TLS ends at a load balancer in front of the controller.
+  allowIngressWithoutTls: false
+  # Permit auth.method=session on a release reachable beyond its namespace.
+  # A Claude subscription belongs to one person: only set this when every
+  # caller is that person, e.g. their own agent in another namespace. This
+  # rule is checked even when hardening.enabled=false.
+  allowSessionModeExposure: false
   # Permit "*" in server.corsOrigins.
   allowWildcardCors: false
   # Permit egress to RFC1918 / carrier-grade-NAT ranges (cluster-internal
@@ -52,9 +69,15 @@ strategy:
   type: RollingUpdate
 
 # How the wrapper authenticates to Claude:
-#   session - a Claude Code subscription session, as CLAUDE_CODE_OAUTH_TOKEN in
-#             the configured Secret. Generate one with `claude setup-token`;
-#             usage is billed to the subscription, not per API token.
+#   session - PERSONAL, SINGLE-USER ONLY. A Claude Code subscription session,
+#             as CLAUDE_CODE_OAUTH_TOKEN in the configured Secret. Generate one
+#             with `claude setup-token`; usage is billed to the subscription,
+#             not per API token. A Claude Pro/Max subscription belongs to one
+#             person under Anthropic's consumer terms; serving it to others as
+#             an API puts that account at risk. Use api-key, bedrock or vertex
+#             for anything shared. The render refuses session mode on a release
+#             reachable beyond its namespace unless
+#             hardening.allowSessionModeExposure=true.
 #   api-key - ANTHROPIC_API_KEY from the configured Secret
 #   bedrock - AWS Bedrock; credentials from the Secret, or IRSA/pod identity
 #             via serviceAccount.annotations
@@ -154,6 +177,8 @@ service:
   internalTrafficPolicy: ""
   loadBalancerSourceRanges: []
 
+# An Ingress requires API_KEY protection and an ingress.tls entry unless
+# waived (hardening.allowUnauthenticatedAccess, hardening.allowIngressWithoutTls).
 ingress:
   enabled: false
   className: ""
@@ -166,7 +191,11 @@ ingress:
   tls: []
 
 # Default posture: deny all ingress except same-namespace clients, allow DNS,
-# allow HTTPS to the public internet only. RFC1918, CGNAT, loopback and the
+# allow HTTPS to the public internet only. Same-namespace clients can call the
+# API without a key unless API_KEY is in the Secret; admitting another
+# namespace (allowedNamespaces, extra) makes API_KEY mandatory.
+#
+# Egress: RFC1918, CGNAT, loopback and the
 # 169.254.0.0/16 metadata endpoint are excluded, so a compromised wrapper -
 # whose tool mode can execute commands in the pod - cannot reach cloud
 # instance credentials or pivot into the cluster network. api.anthropic.com,

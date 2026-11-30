@@ -1,0 +1,4 @@
+{{- /* Renders nothing. Runs the render-time checks on their own so they fail
+       an install even when every other template is switched off, and so
+       helm-unittest can assert them in a single-template suite. */}}
+{{- include "upcloud-ccm.validate" . -}}
