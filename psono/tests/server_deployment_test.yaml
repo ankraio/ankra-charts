@@ -19,7 +19,7 @@ tests:
           value: 1
       - equal:
           path: spec.template.spec.containers[0].image
-          value: psono/psono-server:5.0.0
+          value: psono/psono-server:7.5.12@sha256:7266c3abff14665053b297698704684c74a30b4cca77a768e815dcc0ad7bdf85
       - notExists:
           path: spec.template.spec.containers[0].command
       - contains:
@@ -28,20 +28,33 @@ tests:
             name: PSONO_HOST_URL
             value: https://psono.example.com/server
 
-  - it: probes the /healthcheck/ endpoint
+  - it: probes the port over TCP, not the throttled /healthcheck/ endpoint
     asserts:
       - equal:
-          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
-          value: /healthcheck/
+          path: spec.template.spec.containers[0].startupProbe.tcpSocket.port
+          value: http
       - equal:
-          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
-          value: /healthcheck/
+          path: spec.template.spec.containers[0].startupProbe.failureThreshold
+          value: 60
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.tcpSocket.port
+          value: http
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.tcpSocket.port
+          value: http
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
 
   - it: allows disabling the probes
     set:
+      server.startupProbe: null
       server.livenessProbe: null
       server.readinessProbe: null
     asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].startupProbe
       - notExists:
           path: spec.template.spec.containers[0].livenessProbe
       - notExists:
@@ -113,3 +126,100 @@ tests:
               secretKeyRef:
                 name: psono-database-secret
                 key: username
+
+  - it: recreates the pod on upgrade because the server migrates the database on start
+    asserts:
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+
+  - it: pulls by tag alone when the digest is cleared
+    set:
+      server.image.tag: "7.5.11"
+      server.image.digest: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: psono/psono-server:7.5.11
+
+  - it: sets PSONO_WEB_CLIENT_URL from base_url
+    set:
+      base_url: https://psono.example.com/
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PSONO_WEB_CLIENT_URL
+            value: https://psono.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PSONO_HOST_URL
+            value: https://psono.example.com/server
+
+  - it: narrows PSONO_ALLOWED_HOSTS to the host of base_url by default
+    set:
+      base_url: https://psono.example.com:8443/
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PSONO_ALLOWED_HOSTS
+            value: psono.example.com
+
+  - it: honors an explicit server.allowed_hosts
+    set:
+      server.allowed_hosts: psono.example.com,psono.internal.example.com
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PSONO_ALLOWED_HOSTS
+            value: psono.example.com,psono.internal.example.com
+
+  - it: wires no email settings by default
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          any: true
+          content:
+            name: PSONO_EMAIL_HOST
+
+  - it: wires PSONO_EMAIL_* from server.email_secret_name
+    set:
+      server.email_secret_name: psono-email-secret
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PSONO_EMAIL_HOST
+            valueFrom:
+              secretKeyRef:
+                name: psono-email-secret
+                key: host
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PSONO_EMAIL_FROM
+            valueFrom:
+              secretKeyRef:
+                name: psono-email-secret
+                key: from
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PSONO_EMAIL_HOST_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: psono-email-secret
+                key: password
+                optional: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PSONO_EMAIL_PORT
+            valueFrom:
+              secretKeyRef:
+                name: psono-email-secret
+                key: port
+                optional: true
