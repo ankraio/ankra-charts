@@ -22,14 +22,15 @@ case "$(uname -m)" in
 esac
 
 HELM_VERSION=v3.22.1
-# helm-unittest is held at 0.6.0, the newest release every existing suite
-# passes on (checked 2026-11-30 against 1.3.0 back to 0.5.2 on Helm v3.22.1).
-# From 0.6.1 values.schema.json is enforced before the templates render, so
-# seven failedTemplate cases in hermes-agent (providers_test.yaml) and
-# isms-builder (hardening_test.yaml) get the schema's error rather than the
-# template's own message; from 0.7.1 an escaped dot in a `set:` key
-# (upcloud-ccm configmap_test.yaml) is split. Moving to 1.x is those test edits.
-HELM_UNITTEST_VERSION=0.6.0
+# helm-unittest stays at 0.5.2: no later release passes every existing suite
+# (checked 2026-11-30 on Helm v3.22.1, 0.6.0 through 1.3.0). 1.3.0 fails two
+# cases: isms-builder tests/hardening_test.yaml "refuses an unknown storage
+# backend" (values.schema.json now rejects the value before the template's
+# fail message, so the errorPattern must match the schema error), and
+# upcloud-ccm tests/configmap_test.yaml "renders nodeScopeSelector" (an escaped
+# dot in a `set:` key is split; use a nested map). 0.6.x panics on an
+# upcloud-csi failedTemplate case. Moving to 1.x is those two test edits.
+HELM_UNITTEST_VERSION=0.5.2
 KUBECONFORM_VERSION=v0.8.0
 YQ_VERSION=v4.54.3
 JQ_VERSION=1.8.2
@@ -44,8 +45,8 @@ ENVTEST_VERSIONS=(1.27.1 1.29.5 1.31.0 1.34.1 1.35.0 1.36.2)
 declare -A sha256=(
   [helm-amd64]=896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea
   [helm-arm64]=4c29e286b279d170fa048ddfc3e4e83dcd069ca9c52102766ba672d7149e694d
-  [helm-unittest-amd64]=c6f522b5af946a36c16a47fabe8bb8ae920669cf0367bd49964e93279ce58b6a
-  [helm-unittest-arm64]=513346f02d2af125db50ad828097768594a8161cc2e100877f3b5293ee2569b8
+  [helm-unittest-amd64]=36aa3d18478d717bc6a2fac1283a91c0eca347f7b22bd17b831c1c061c40bbed
+  [helm-unittest-arm64]=8b4a2baa6fa3501511de7de046d715fcfaa57a8e6ddc977402a85963c4ca6f81
   [kubeconform-amd64]=9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
   [kubeconform-arm64]=1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87
   [yq-amd64]=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973

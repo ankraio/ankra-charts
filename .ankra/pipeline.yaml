@@ -168,10 +168,13 @@ stages:
 
   # A pull request that changes a chart must raise its Chart.yaml version:
   # published versions are immutable (ci/version-bump-check.sh).
+  # After secret-scan: both fetch into the shared checkout, and two git
+  # fetches at once collide on .git/shallow.lock.
   - name: "version-bump-check"
     kind: "run"
     needs:
       - "tools"
+      - "secret-scan"
     when:
       events:
         - "pull_request"
