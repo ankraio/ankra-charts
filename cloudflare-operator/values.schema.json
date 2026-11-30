@@ -79,7 +79,8 @@
       "required": ["create"],
       "properties": {
         "create": { "type": "boolean" },
-        "aggregateClusterRoles": { "type": "boolean" }
+        "aggregateClusterRoles": { "type": "boolean" },
+        "aggregateToDefaultRoles": { "type": "boolean" }
       }
     },
     "webhook": {
