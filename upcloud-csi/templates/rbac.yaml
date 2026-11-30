@@ -1,7 +1,16 @@
 {{- include "upcloud-csi.validate" . -}}
 {{/*
-RBAC vendored from UpCloud CSI v1.5.1's rbac-upcloud-csi.yaml.
+RBAC vendored from UpCloud CSI v1.5.2's rbac-upcloud-csi.yaml.
 Namespace and ServiceAccount names are templated.
+
+Two deliberate departures from upstream:
+- csi-provisioner and csi-snapshotter get cluster-wide Secret get/list only
+  when rbac.secretParameters is true. They read Secrets solely for
+  csi.storage.k8s.io/*-secret-name class parameters, which the chart's
+  classes do not use.
+- The snapshot-controller runs as its own ServiceAccount bound only to its
+  own role, instead of sharing the controller ServiceAccount (and with it
+  the provisioner, attacher, resizer and snapshotter roles).
 
 UpCloud's rules were written for the 2022 sidecars its manifests still ship.
 The sidecar roles are the union of those rules and the ones the sidecars this
@@ -18,6 +27,7 @@ the union.
 {{- $ns := include "upcloud-csi.namespace" . }}
 {{- $ctrlSA := .Values.serviceAccount.controllerName }}
 {{- $nodeSA := .Values.serviceAccount.nodeName }}
+{{- $snapSA := .Values.serviceAccount.snapshotControllerName | default "csi-upcloud-snapshot-controller-sa" }}
 {{- $labels := include "upcloud-csi.labels" . }}
 
 {{- if .Values.serviceAccount.create }}
@@ -46,6 +56,21 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+{{- if .Values.snapshotController.enabled }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $snapSA }}
+  namespace: {{ $ns }}
+  labels:
+    {{- $labels | nindent 4 }}
+    app.kubernetes.io/component: snapshot-controller
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
 {{- end }}
 
 {{- if .Values.rbac.create }}
@@ -89,9 +114,11 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
 rules:
+  {{- if .Values.rbac.secretParameters }}
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["get", "list"]
+  {{- end }}
   - apiGroups: [""]
     resources: ["persistentvolumes"]
     verbs: ["get", "list", "watch", "create", "patch", "delete"]
@@ -195,9 +222,11 @@ metadata:
   labels:
     {{- $labels | nindent 4 }}
 rules:
+  {{- if .Values.rbac.secretParameters }}
   - apiGroups: [""]
     resources: ["secrets"]
     verbs: ["get", "list"]
+  {{- end }}
   - apiGroups: [""]
     resources: ["persistentvolumes"]
     verbs: ["get", "list", "watch", "create", "delete"]
@@ -394,7 +423,7 @@ metadata:
     {{- $labels | nindent 4 }}
 subjects:
   - kind: ServiceAccount
-    name: {{ $ctrlSA }}
+    name: {{ $snapSA }}
     namespace: {{ $ns }}
 roleRef:
   kind: ClusterRole
@@ -422,7 +451,7 @@ metadata:
     {{- $labels | nindent 4 }}
 subjects:
   - kind: ServiceAccount
-    name: {{ $ctrlSA }}
+    name: {{ $snapSA }}
     namespace: {{ $ns }}
 roleRef:
   kind: Role

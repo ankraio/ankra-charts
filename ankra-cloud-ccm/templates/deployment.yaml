@@ -1,6 +1,11 @@
 {{- if not (has (toString .Values.loadBalancer.highAvailability) (list "auto" "true" "false")) }}
 {{- fail "loadBalancer.highAvailability must be auto, true or false" }}
 {{- end }}
+{{- range .Values.extraArgs }}
+{{- if regexMatch "^--use-service-account-credentials(=(true|1|t|T|TRUE|True))?$" (toString .) }}
+{{- fail "extraArgs: --use-service-account-credentials is not supported: the chart grants no ServiceAccount or token creation and no RBAC for per-controller ServiceAccounts" }}
+{{- end }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

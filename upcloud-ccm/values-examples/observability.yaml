@@ -9,8 +9,7 @@
 #     -n kube-system \
 #     -f values-examples/observability.yaml \
 #     --set ccmConfig.clusterID=$(uuidgen) \
-#     --set credentials.username=$UPCLOUD_USERNAME \
-#     --set credentials.password=$UPCLOUD_PASSWORD
+#     --set credentials.token=$UPCLOUD_TOKEN
 
 replicaCount: 3
 

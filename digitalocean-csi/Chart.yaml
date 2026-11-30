@@ -2,9 +2,9 @@ apiVersion: v2
 name: digitalocean-csi
 description: DigitalOcean CSI block-storage driver - controller StatefulSet, node DaemonSet, snapshot controller, snapshot CRDs, and the do-block-storage StorageClasses, chart-ified from the upstream release manifests.
 type: application
-version: 0.1.1
-appVersion: "v4.18.0"
-kubeVersion: ">=1.27.0-0"
+version: 0.2.0
+appVersion: "v4.22.0"
+kubeVersion: ">=1.34.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
 home: https://github.com/ankraio/ankra-charts/tree/main/digitalocean-csi
@@ -46,7 +46,7 @@ annotations:
   artifacthub.io/recommendations: |
     - url: https://artifacthub.io/packages/helm/ankra-charts/digitalocean-ccm
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/crds: |
     - kind: VolumeSnapshotClass
       version: snapshot.storage.k8s.io/v1
@@ -62,25 +62,39 @@ annotations:
       description: User-requested snapshots of PersistentVolumeClaims.
   artifacthub.io/images: |
     - name: do-csi-plugin
-      image: docker.io/digitalocean/do-csi-plugin:v4.17.0
+      image: docker.io/digitalocean/do-csi-plugin@sha256:30178a778dc72794c4a8f3d6d25e37f0ad231481cf488db27c3f9e0b599c7743
     - name: csi-provisioner
-      image: registry.k8s.io/sig-storage/csi-provisioner:v6.2.0
+      image: registry.k8s.io/sig-storage/csi-provisioner@sha256:a4b0b1a37605b7b04a293e136edf7006ec1786a8eb3f4e5a945f81d667dcc371
       whitelisted: true
     - name: csi-attacher
-      image: registry.k8s.io/sig-storage/csi-attacher:v4.11.0
+      image: registry.k8s.io/sig-storage/csi-attacher@sha256:d1a26170efed45491074ca4545c81844eee2b9043fb885ac01fb4aed6f8b72d2
       whitelisted: true
     - name: csi-snapshotter
-      image: registry.k8s.io/sig-storage/csi-snapshotter:v8.5.0
+      image: registry.k8s.io/sig-storage/csi-snapshotter@sha256:42af0929bcd60a43499825c078a60ff0534e08af8fbeb283aa391be40feb9f3e
       whitelisted: true
     - name: csi-resizer
-      image: registry.k8s.io/sig-storage/csi-resizer:v2.1.0
+      image: registry.k8s.io/sig-storage/csi-resizer@sha256:ea1d25e23479000c7e8eeb92d827df66258df4e482ca054c5e7ce3fc0f5c41a5
       whitelisted: true
     - name: csi-node-driver-registrar
-      image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.16.0
+      image: registry.k8s.io/sig-storage/csi-node-driver-registrar@sha256:b7fefd08651f00ac4df1a196ed4c621c2451fbb899297fe9fad9e36c667af0c0
       whitelisted: true
     - name: snapshot-controller
-      image: registry.k8s.io/sig-storage/snapshot-controller:v8.5.0
+      image: registry.k8s.io/sig-storage/snapshot-controller@sha256:81e79f205083f105e573ba2ebfe5964ede7f69a154e8627f53ebbbccd3ed9f70
       whitelisted: true
+    - name: alpine
+      image: docker.io/library/alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
   artifacthub.io/changes: |
+    - kind: changed
+      description: DO CSI driver v4.22.0 (attaches directly in ControllerPublishVolume; v4.20.0 fixes a NodeStageVolume race that could reformat a volume holding data), pinned by digest.
+    - kind: changed
+      description: Sidecars from upstream's v4.22.0 manifest, pinned by digest - csi-provisioner v6.3.0, csi-attacher v4.13.0, csi-snapshotter v8.6.0, csi-resizer v2.2.1, csi-node-driver-registrar v2.18.0, snapshot-controller v8.6.0.
+    - kind: fixed
+      description: kubeVersion is ">=1.34.0-0", the minimum csi-provisioner v6 supports (it was ">=1.27", where no PVC would ever be provisioned).
+    - kind: security
+      description: Restricted securityContexts for the controller StatefulSet (non-root 65532), the snapshot-controller (non-root 65532) and the node-driver-registrar; the udev-rule init container drops every capability.
+    - kind: security
+      description: The udev-rule init container uses alpine 3.24.4 pinned by digest instead of floating alpine:3.
     - kind: added
-      description: Initial chart, vendored from the upstream v4.17.0 release manifests.
+      description: controller.extraArgs and node.extraArgs for DO plugin flags (e.g. --attach-volume-directly=false).
+    - kind: added
+      description: values.schema.json, CHANGELOG.md and a .helmignore that keeps vendor/ out of the package.

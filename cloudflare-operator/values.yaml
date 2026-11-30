@@ -66,7 +66,7 @@ images:
     # -- Image digest (sha256:...). When set, takes precedence over `tag` and
     # yields `registry/repository@sha256:...`. Recommended for production /
     # air-gapped use.
-    digest: "sha256:6b168dc237d50e3d36cc5df86bf2be7981700a49d7a4ae02548f4762ec0d7aaa"
+    digest: "sha256:0550508c64096793e692189dcd7b05842f189d6ad179026359ce0a7409689582"
     # -- `IfNotPresent`, `Always`, or `Never`.
     pullPolicy: IfNotPresent
 
@@ -119,10 +119,16 @@ rbac:
   # and the per-CRD admin/editor/viewer aggregate ClusterRoles. Disable only
   # if you provision RBAC out-of-band.
   create: true
-  # -- Render the per-CRD aggregate viewer/editor/admin ClusterRoles. These
-  # are intended for cluster operators to bind to human/team SAs; they are
-  # NOT bound to anything by this chart.
+  # -- Render the per-CRD viewer/editor/admin ClusterRoles (tunnels,
+  # clustertunnels, accesstunnels). This chart binds none of them: bind them
+  # yourself to the people or ServiceAccounts that should manage tunnels.
   aggregateClusterRoles: true
+  # -- Also label those ClusterRoles `rbac.authorization.k8s.io/aggregate-to-
+  # view|edit|admin`, which folds them into the built-in view, edit and admin
+  # roles: every namespace editor can then create Tunnels (and so publish a
+  # Service of that namespace to the internet through Cloudflare). Off by
+  # default; turn on only if that is the delegation you want.
+  aggregateToDefaultRoles: false
 
 webhook:
   # -- Conversion webhook port the manager listens on inside the pod.
@@ -330,6 +336,15 @@ startupProbe:
 #   - Ingress: Prometheus (any namespace) -> metrics on `metrics.port`
 #   - Egress:  DNS (UDP/TCP 53), kube-apiserver (TCP 6443/443),
 #              Cloudflare API (TCP 443 to 0.0.0.0/0 minus link-local).
+# -- NetworkPolicy for the operator pod (not for the cloudflared Deployments
+# it creates in tunnel namespaces). Allows in: the conversion webhook and the
+# probe port from any source (the kube-apiserver and kubelet are not pods),
+# metrics from any namespace when metrics.enabled. Allows out: DNS to pods
+# labelled k8s-app=kube-dns, and TCP 443/6443 anywhere except link-local
+# (kube-apiserver and api.cloudflare.com). Off by default because a CNI that
+# does not enforce it gains nothing and one that does may need extra rules
+# (NodeLocal DNSCache on 169.254.20.10, an apiserver on another port): add
+# them through extraIngress / extraEgress.
 networkPolicy:
   enabled: false
   extraIngress: []

@@ -1,0 +1,17 @@
+# Code owners for the paths that decide what gets built, signed and published.
+#
+# A change to any of these needs a review from one of the maintainers below,
+# once the main branch ruleset requires code owner review. Chart directories
+# are deliberately not listed: chart changes go through the normal review and
+# the Ankra pipeline gates.
+#
+# Individual maintainers rather than a team: no ankraio team has access to this
+# repository, and GitHub ignores a CODEOWNERS team without write access.
+
+/.github/             @Myothas @CodeStaple
+/.ankra/              @Myothas @CodeStaple
+/ci/                  @Myothas @CodeStaple
+/scripts/             @Myothas @CodeStaple
+/images/              @Myothas @CodeStaple
+/.gitleaks.toml       @Myothas @CodeStaple
+/.gitleaksignore      @Myothas @CodeStaple

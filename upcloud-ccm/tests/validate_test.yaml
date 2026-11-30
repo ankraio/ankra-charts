@@ -1,0 +1,50 @@
+suite: render-time validation
+templates:
+  - templates/validate.yaml
+release:
+  name: ut
+  namespace: kube-system
+set:
+  ccmConfig.clusterID: test-cluster
+  credentials.token: t
+
+tests:
+  - it: renders nothing with valid values
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses stock upstream with the patched build's digest left in place
+    set:
+      images.ccm.repository: upcloudltd/cloud-controller-manager
+    asserts:
+      - failedTemplate:
+          errorPattern: "images.ccm.digest is still the chart's default"
+
+  - it: refuses private-network with the stock upstream image, which ignores the key
+    set:
+      ccmConfig.loadBalancerBackendAddressSource: private-network
+      images.ccm.repository: upcloudltd/cloud-controller-manager
+      images.ccm.tag: v1.2.3
+      images.ccm.digest: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "loadBalancerBackendAddressSource=private-network needs Ankra's patched CCM build"
+
+  - it: refuses private-network with a mirror of the stock image
+    set:
+      global.imageRegistry: harbor.internal
+      ccmConfig.loadBalancerBackendAddressSource: private-network
+      images.ccm.repository: mirror/upcloudltd/cloud-controller-manager
+      images.ccm.digest: sha256:abc
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs Ankra's patched CCM build"
+
+  - it: refuses a chart-managed Secret with neither a token nor a username and password
+    set:
+      credentials.token: ""
+      credentials.username: u
+    asserts:
+      - failedTemplate:
+          errorPattern: "requires credentials.token, or both credentials.username and credentials.password"

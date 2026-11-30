@@ -159,3 +159,106 @@ Create the name of the service account for the admin client to use
 {{- default "default" .Values.adminClient.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Image reference for one component's image block: repository:tag@digest when a
+digest is set (the runtime pulls by digest; the tag stays for readability),
+repository:tag otherwise.
+Usage: include "psono.image" .Values.server.image
+*/}}
+{{- define "psono.image" -}}
+{{- $tag := toString (default "" .tag) -}}
+{{- if .digest -}}
+{{- if $tag -}}
+{{- printf "%s:%s@%s" .repository $tag .digest -}}
+{{- else -}}
+{{- printf "%s@%s" .repository .digest -}}
+{{- end -}}
+{{- else -}}
+{{- printf "%s:%s" .repository $tag -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+base_url without a trailing slash.
+*/}}
+{{- define "psono.baseUrl" -}}
+{{- trimSuffix "/" .Values.base_url -}}
+{{- end }}
+
+{{/*
+The hostname of base_url, without scheme, port or path.
+*/}}
+{{- define "psono.publicHostname" -}}
+{{- $host := include "psono.ingressHost" . | splitList "/" | first | default "" -}}
+{{- regexReplaceAll ":[0-9]+$" $host "" -}}
+{{- end }}
+
+{{/*
+PSONO_ALLOWED_HOSTS: server.allowed_hosts when set, the hostname of base_url
+otherwise.
+*/}}
+{{- define "server.allowedHosts" -}}
+{{- if .Values.server.allowed_hosts -}}
+{{- .Values.server.allowed_hosts -}}
+{{- else -}}
+{{- include "psono.publicHostname" . -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+"true" when the server has an email (SMTP) Secret configured.
+*/}}
+{{- define "psono.emailConfigured" -}}
+{{- if .Values.server.email_secret_name }}true{{ end -}}
+{{- end }}
+
+{{/*
+nginx.conf for the web and admin clients: unprivileged (no user directive,
+listens on containerPort, pid and temp files under /tmp), logs to the
+container's stdout/stderr. It replaces the image's nginx.conf and
+conf.d/default.conf, so the read-only root filesystem holds.
+Usage: include "psono.nginxConf" (dict "port" 8080 "tryFiles" "")
+*/}}
+{{- define "psono.nginxConf" -}}
+worker_processes  1;
+pid        /tmp/nginx.pid;
+error_log  /dev/stderr warn;
+
+events {
+    worker_connections  1024;
+}
+
+http {
+    include       /etc/nginx/mime.types;
+    default_type  application/octet-stream;
+    access_log    /dev/stdout;
+    server_tokens off;
+    sendfile      on;
+    keepalive_timeout  65;
+
+    client_body_temp_path /tmp/client_temp;
+    proxy_temp_path       /tmp/proxy_temp;
+    fastcgi_temp_path     /tmp/fastcgi_temp;
+    uwsgi_temp_path       /tmp/uwsgi_temp;
+    scgi_temp_path        /tmp/scgi_temp;
+
+    server {
+        listen       {{ .port }};
+        server_name  localhost;
+
+        location / {
+            root   /usr/share/nginx/html;
+            index  index.html index.htm;
+            {{- if .tryFiles }}
+            try_files {{ .tryFiles }};
+            {{- end }}
+        }
+
+        error_page   500 502 503 504  /50x.html;
+        location = /50x.html {
+            root   /usr/share/nginx/html;
+        }
+    }
+}
+{{- end }}

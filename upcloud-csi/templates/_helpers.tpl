@@ -113,6 +113,95 @@ Resolve the Secret name holding UpCloud credentials.
 {{- end }}
 
 {{/*
+"true" when the driver authenticates with an UpCloud API token instead of
+username and password. `credentials.authMethod` wins; empty infers token
+auth from a non-empty `credentials.token`.
+*/}}
+{{- define "upcloud-csi.useToken" -}}
+{{- $c := .Values.credentials -}}
+{{- if eq (default "" $c.authMethod) "token" -}}
+true
+{{- else if and (not $c.authMethod) $c.token -}}
+true
+{{- end -}}
+{{- end }}
+
+{{/*
+UpCloud credential environment variables for a csi-upcloud-plugin
+container. Token auth passes only UPCLOUD_TOKEN; password auth passes only
+UPCLOUD_USERNAME and UPCLOUD_PASSWORD. The keys are required, so a missing
+Secret or key stops the pod with CreateContainerConfigError instead of a
+driver that starts and fails every API call.
+*/}}
+{{- define "upcloud-csi.credentialsEnv" -}}
+{{- $secret := include "upcloud-csi.secretName" . -}}
+{{- if include "upcloud-csi.useToken" . }}
+- name: UPCLOUD_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ .Values.credentials.tokenKey | default "token" }}
+{{- else }}
+- name: UPCLOUD_USERNAME
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ .Values.credentials.usernameKey }}
+- name: UPCLOUD_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ $secret }}
+      key: {{ .Values.credentials.passwordKey }}
+{{- end }}
+{{- end }}
+
+{{/*
+"true" when a StorageClass or VolumeSnapshotClass rendered by this chart
+references a Secret through a `csi.storage.k8s.io/*-secret-name` or
+`*-secret-namespace` parameter.
+*/}}
+{{- define "upcloud-csi.usesSecretParameters" -}}
+{{- $params := list -}}
+{{- range $tier := list "maxiops" "standard" "hdd" -}}
+{{- $cfg := index $.Values.storageClasses $tier -}}
+{{- if $cfg.enabled -}}
+{{- $params = append $params (default dict $cfg.extraParameters) -}}
+{{- end -}}
+{{- end -}}
+{{- range $k := list "delete" "retain" -}}
+{{- $cfg := index $.Values.snapshotClasses $k -}}
+{{- if $cfg.enabled -}}
+{{- $params = append $params (default dict $cfg.parameters) -}}
+{{- end -}}
+{{- end -}}
+{{- $found := false -}}
+{{- range $p := $params -}}
+{{- range $key, $_ := $p -}}
+{{- if and (hasPrefix "csi.storage.k8s.io/" $key) (contains "-secret-" $key) -}}
+{{- $found = true -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $found -}}true{{- end -}}
+{{- end }}
+
+{{/*
+StorageClass names whose PVCs the snapshot CronJob covers, space separated.
+*/}}
+{{- define "upcloud-csi.snapshotCronJobStorageClasses" -}}
+{{- $names := default list .Values.snapshotCronJob.storageClassNames -}}
+{{- if not $names -}}
+{{- range $tier := list "maxiops" "standard" "hdd" -}}
+{{- $cfg := index $.Values.storageClasses $tier -}}
+{{- if $cfg.enabled -}}
+{{- $names = append $names $cfg.name -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- join " " $names -}}
+{{- end }}
+
+{{/*
 Image reference. Uses digest when set, falls back to tag.
 Honors `global.imageRegistry` override.
 Usage: {{ include "upcloud-csi.image" (dict "image" .Values.images.csiDriver "context" .) }}
@@ -166,8 +255,26 @@ Validate values.
 {{- if and (not .Values.credentials.create) (not .Values.credentials.existingSecret) }}
 {{- fail "Either credentials.create=true (with username/password) or credentials.existingSecret must be set." }}
 {{- end }}
-{{- if and .Values.credentials.create (or (not .Values.credentials.username) (not .Values.credentials.password)) }}
-{{- fail "credentials.create=true requires both credentials.username and credentials.password." }}
+{{- $am := default "" .Values.credentials.authMethod -}}
+{{- if not (has $am (list "" "password" "token")) }}
+{{- fail (printf "credentials.authMethod must be \"\", password or token (got %q)" $am) }}
+{{- end }}
+{{- if .Values.credentials.create }}
+{{- if include "upcloud-csi.useToken" . }}
+{{- if not .Values.credentials.token }}
+{{- fail "credentials.create=true with token auth requires credentials.token." }}
+{{- end }}
+{{- else if or (not .Values.credentials.username) (not .Values.credentials.password) }}
+{{- fail "credentials.create=true requires both credentials.username and credentials.password, or credentials.token." }}
+{{- end }}
+{{- end }}
+{{- if and .Values.rbac.create (not .Values.rbac.secretParameters) (include "upcloud-csi.usesSecretParameters" .) }}
+{{- fail "A StorageClass or VolumeSnapshotClass sets a csi.storage.k8s.io/*-secret-* parameter, but rbac.secretParameters=false leaves csi-provisioner and csi-snapshotter unable to read Secrets. Set rbac.secretParameters=true." }}
+{{- end }}
+{{- if .Values.zone }}
+{{- if not (regexMatch "^[a-z0-9][a-z0-9-]*$" .Values.zone) }}
+{{- fail (printf "zone must be an UpCloud zone such as fi-hel1 (got %q)" .Values.zone) }}
+{{- end }}
 {{- end }}
 {{- $dc := .Values.storageClasses.defaultClass -}}
 {{- if and $dc (not (has $dc (list "" "maxiops" "standard" "hdd"))) }}

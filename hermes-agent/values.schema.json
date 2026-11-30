@@ -39,6 +39,18 @@
         "allowWildcardRbac": {
           "type": "boolean"
         },
+        "allowSensitiveRbac": {
+          "type": "boolean"
+        },
+        "allowClusterWideRbac": {
+          "type": "boolean"
+        },
+        "allowUnpinnedPackages": {
+          "type": "boolean"
+        },
+        "allowIngressWithoutTls": {
+          "type": "boolean"
+        },
         "allowClusterInternalEgress": {
           "type": "boolean"
         },
@@ -132,6 +144,9 @@
         },
         "overwrite": {
           "type": "boolean"
+        },
+        "existingSecret": {
+          "type": "string"
         },
         "existingConfigMap": {
           "type": "string"
@@ -549,7 +564,8 @@
             }
           }
         }
-      }
+      },
+      "description": "Removed in 0.4.0: operator mode is no longer supported and enabled=true is refused. The other keys are still accepted so values written for 0.3.x validate, and are ignored."
     },
     "tenant": {
       "type": "object",
@@ -695,6 +711,15 @@
           }
         },
         "keepOnUninstall": {
+          "type": "boolean"
+        }
+      }
+    },
+    "lazyInstalls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
           "type": "boolean"
         }
       }

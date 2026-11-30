@@ -37,6 +37,21 @@ Your release "{{ .Release.Name }}" has been deployed to namespace "{{ .Release.N
    Disable download bar:   {{ .Values.webclient.disable_download_bar }}
    Authentication methods: {{ join ", " .Values.webclient.authentication_methods }}
 
+4. Server
+
+   Allowed hosts: {{ include "server.allowedHosts" . | default "(none: set base_url or server.allowed_hosts)" }}
+   Email (SMTP):  {{ if .Values.server.email_secret_name }}from Secret {{ .Values.server.email_secret_name }}{{ else }}not configured{{ end }}
+   The server migrates the database on every start. Back up the database
+   before each upgrade.
+{{- if .Values.networkPolicy.enabled }}
+
+5. NetworkPolicy
+
+   Ingress is admitted only from namespace(s): {{ join ", " .Values.networkPolicy.ingress.controllerNamespaces | default "(none)" }}
+   If your ingress controller runs elsewhere, set
+   networkPolicy.ingress.controllerNamespaces, or the site will time out.
+{{- end }}
+
 ----------------------------------------------------------------------------------
 
 Upgrade:

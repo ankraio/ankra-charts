@@ -35,10 +35,13 @@
       "properties": {
         "create": { "type": "boolean" },
         "existingSecret": { "type": "string" },
+        "authMethod": { "type": "string", "enum": ["", "password", "token"] },
         "usernameKey": { "type": "string", "minLength": 1 },
         "passwordKey": { "type": "string", "minLength": 1 },
+        "tokenKey": { "type": "string", "minLength": 1 },
         "username": { "type": "string" },
-        "password": { "type": "string" }
+        "password": { "type": "string" },
+        "token": { "type": "string" }
       },
       "required": ["create", "existingSecret", "usernameKey", "passwordKey"]
     },
@@ -48,7 +51,9 @@
       "properties": {
         "create": { "type": "boolean" },
         "controllerName": { "type": "string", "minLength": 1 },
-        "nodeName": { "type": "string", "minLength": 1 }
+        "nodeName": { "type": "string", "minLength": 1 },
+        "snapshotControllerName": { "type": "string", "minLength": 1 },
+        "snapshotWebhookName": { "type": "string", "minLength": 1 }
       },
       "required": ["create", "controllerName", "nodeName"]
     },
@@ -56,10 +61,12 @@
       "type": "object",
       "additionalProperties": true,
       "properties": {
-        "create": { "type": "boolean" }
+        "create": { "type": "boolean" },
+        "secretParameters": { "type": "boolean" }
       },
       "required": ["create"]
     },
+    "zone": { "type": "string", "pattern": "^([a-z0-9][a-z0-9-]*)?$" },
     "storageClasses": {
       "type": "object",
       "additionalProperties": true,
@@ -98,6 +105,8 @@
         "concurrencyPolicy": { "type": "string", "enum": ["Allow", "Forbid", "Replace"] },
         "snapshotClass": { "type": "string", "minLength": 1 },
         "retentionCount": { "type": "integer", "minimum": 0 },
+        "readyTimeoutSeconds": { "type": "integer", "minimum": 1 },
+        "storageClassNames": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "dryRun": { "type": "boolean" },
         "pvcLabelSelector": { "type": "string" },
         "namespaceLabelSelector": { "type": "string" },
@@ -114,6 +123,7 @@
             "registry": { "type": "string", "minLength": 1 },
             "repository": { "type": "string", "minLength": 1 },
             "tag": { "type": "string", "minLength": 1 },
+            "digest": { "type": "string", "pattern": "^(sha256:[a-f0-9]{64})?$" },
             "pullPolicy": { "type": "string", "enum": ["IfNotPresent", "Always", "Never"] }
           },
           "required": ["registry", "repository", "tag", "pullPolicy"]
@@ -160,7 +170,17 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "pvcSize": { "type": "string", "minLength": 1 },
-        "storageClass": { "type": "string" }
+        "storageClass": { "type": "string" },
+        "image": {
+          "type": "object",
+          "additionalProperties": true,
+          "properties": {
+            "registry": { "type": "string", "minLength": 1 },
+            "repository": { "type": "string", "minLength": 1 },
+            "tag": { "type": "string", "minLength": 1 },
+            "digest": { "type": "string", "pattern": "^(sha256:[a-f0-9]{64})?$" }
+          }
+        }
       },
       "required": ["enabled", "pvcSize"]
     },

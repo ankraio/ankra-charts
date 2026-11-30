@@ -1,10 +1,13 @@
 {{- if and .Values.rbac.create .Values.rbac.aggregateClusterRoles -}}
 {{- /*
-  Aggregate ClusterRoles intended for cluster operators to bind to humans
-  or team ServiceAccounts. NOT bound to anything by this chart.
-  Mirrors upstream upstream kubebuilder-style "viewer / editor / admin"
-  ClusterRoles for each tunnel CRD.
+  Per-CRD viewer / editor / admin ClusterRoles (upstream's kubebuilder-style
+  roles) for cluster operators to bind to people or team ServiceAccounts.
+  This chart binds none of them. They carry the aggregate-to-view/edit/admin
+  labels - which fold them into the built-in view, edit and admin roles, so
+  every namespace editor could create Tunnels - only when
+  rbac.aggregateToDefaultRoles=true.
 */ -}}
+{{- $aggregate := .Values.rbac.aggregateToDefaultRoles -}}
 {{- $resources := list "tunnels" "clustertunnels" "accesstunnels" -}}
 {{- range $r := $resources }}
 ---
@@ -14,7 +17,9 @@ metadata:
   name: {{ include "cloudflare-operator.fullname" $ }}-{{ $r }}-viewer
   labels:
     {{- include "cloudflare-operator.labels" $ | nindent 4 }}
+    {{- if $aggregate }}
     rbac.authorization.k8s.io/aggregate-to-view: "true"
+    {{- end }}
 rules:
   - apiGroups: [networking.cfargotunnel.com]
     resources: [{{ $r }}]
@@ -29,7 +34,9 @@ metadata:
   name: {{ include "cloudflare-operator.fullname" $ }}-{{ $r }}-editor
   labels:
     {{- include "cloudflare-operator.labels" $ | nindent 4 }}
+    {{- if $aggregate }}
     rbac.authorization.k8s.io/aggregate-to-edit: "true"
+    {{- end }}
 rules:
   - apiGroups: [networking.cfargotunnel.com]
     resources: [{{ $r }}]
@@ -44,7 +51,9 @@ metadata:
   name: {{ include "cloudflare-operator.fullname" $ }}-{{ $r }}-admin
   labels:
     {{- include "cloudflare-operator.labels" $ | nindent 4 }}
+    {{- if $aggregate }}
     rbac.authorization.k8s.io/aggregate-to-admin: "true"
+    {{- end }}
 rules:
   - apiGroups: [networking.cfargotunnel.com]
     resources: [{{ $r }}]

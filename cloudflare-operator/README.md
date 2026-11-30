@@ -61,16 +61,56 @@ EOF
 | `Deployment` | the operator (`/manager`), with leader-election + secure metrics + conversion webhook. |
 | `ServiceAccount` + `ClusterRole`/`ClusterRoleBinding` | the operator's permissions. |
 | `Role` + `RoleBinding` | leader-election lease in the install namespace. |
-| 9 × aggregate `ClusterRole` | viewer / editor / admin per tunnel CRD (bind these to humans/teams). |
+| 9 × `ClusterRole` | viewer / editor / admin per tunnel CRD, bound to nothing (bind them to humans/teams). Folded into the built-in view/edit/admin roles only with `rbac.aggregateToDefaultRoles=true`. |
 | `Service` (webhook) | exposes the conversion webhook on `443`. |
 | `Service` (metrics, optional) | exposes secure metrics on `8443`. |
 | cert-manager `Issuer` + `Certificate` | self-signed CA + serving cert for the conversion webhook (and metrics, optionally). |
 | `Secret` (optional) | Cloudflare API token + account ID, or referenced via `credentials.existingSecret`. |
 | `PodDisruptionBudget` (when `replicaCount > 1`) | one replica must remain. |
 | `ServiceMonitor` (optional) | Prometheus-Operator scrape config. |
-| `NetworkPolicy` (optional) | restricts ingress to webhook/metrics ports and egress to DNS + kube-apiserver + Cloudflare API. |
+| `NetworkPolicy` (optional) | restricts ingress to the webhook, probe and metrics ports and egress to DNS + kube-apiserver + Cloudflare API (see [Security](#security)). |
 | `ClusterOriginIssuer` + Origin CA `Secret` (optional) | wires cert-manager to Cloudflare Origin CA. |
 | `ClusterTunnel` sample (optional) | quickstart tunnel. |
+
+## Security
+
+What the operator can do, and what this chart does about it:
+
+- **Cluster-wide Secrets, ConfigMaps, Services and Deployments.** The
+  manager `ClusterRole` grants create/get/list/watch/update/patch/delete on
+  `secrets`, `configmaps` and `apps/deployments`, and create/get/list/watch/
+  update/patch on `services`, in **every** namespace. That is upstream's design,
+  not a chart choice: for each `Tunnel`, `ClusterTunnel` and `TunnelBinding`
+  the operator writes the tunnel credentials into a Secret, the cloudflared
+  configuration into a ConfigMap, and runs cloudflared as a Deployment in the
+  tunnel's namespace, and it reads the Cloudflare API token from the Secret the
+  resource names. Treat the operator's ServiceAccount (and anyone who can exec
+  into its pod or read its token) as able to read every Secret in the cluster.
+  Upstream v0.14.0 has no namespaced or watch-namespace mode (its flags are
+  `--cluster-resource-namespace`, metrics, probes, leader election and the
+  webhook certificate only), so the chart cannot narrow this; run it on
+  clusters where that trust is acceptable.
+- **Who can create tunnels.** A `Tunnel` or `TunnelBinding` publishes a
+  Service of its namespace to the internet through Cloudflare. The nine
+  viewer/editor/admin `ClusterRoles` are rendered but bound to nothing, and
+  since chart 0.3.0 they are **not** aggregated into the built-in `view`,
+  `edit` and `admin` roles - set `rbac.aggregateToDefaultRoles=true` only if
+  every namespace editor should be able to create tunnels. Otherwise bind the
+  editor/admin roles to the people who should.
+- **NetworkPolicy** (`networkPolicy.enabled`, off by default). It covers the
+  operator pod only, not the cloudflared Deployments it creates. In: the
+  conversion webhook and the probe port from any source (the kube-apiserver
+  and the kubelet are not pods, so a namespace selector would not match
+  them), metrics from any namespace when `metrics.enabled`. Out: DNS to pods
+  labelled `k8s-app=kube-dns`, and TCP 443/6443 to anywhere except the
+  link-local range (the kube-apiserver behind the `kubernetes` Service and on
+  its endpoints, and `api.cloudflare.com`, whose addresses are not stable
+  enough to list). Add rules through `networkPolicy.extraEgress` for
+  NodeLocal DNSCache (`169.254.20.10`) or an apiserver on another port. It is
+  off by default because it only helps on a CNI that enforces it, and there a
+  missed rule breaks the conversion webhook; turn it on after checking those.
+- **Image.** Pinned by digest (`images.manager.digest`); the pod runs
+  non-root with a read-only root filesystem and no capabilities.
 
 ## Production checklist
 
@@ -191,14 +231,15 @@ The most useful knobs (see `values.yaml` for the full set):
 | Key | Default | Description |
 | --- | --- | --- |
 | `replicaCount` | `1` | Number of manager replicas. Bump to `2+` for HA. |
-| `images.manager.{registry,repository,tag,digest,pullPolicy}` | `docker.io / adyanth/cloudflare-operator / "" / "" / IfNotPresent` | Operator image. Empty `tag` falls back to `.Chart.AppVersion`. Set `digest` to pin. |
+| `images.manager.{registry,repository,tag,digest,pullPolicy}` | `docker.io / adyanth/cloudflare-operator / "" / <0.14.0 digest> / IfNotPresent` | Operator image, pinned by digest. Empty `tag` falls back to `.Chart.AppVersion`; the digest wins when set. |
 | `global.imageRegistry` | `""` | Override every image registry (air-gapped). |
 | `crds.install` | `true` | Install the four `networking.cfargotunnel.com` CRDs. |
 | `credentials.create` | `false` | Render the `cloudflare-secrets` Secret from `apiToken`/`accountId`. |
 | `credentials.existingSecret` | `cloudflare-secrets` | Reuse an externally-managed Secret in the install namespace. |
 | `serviceAccount.create` | `true` | Render the operator ServiceAccount. |
 | `rbac.create` | `true` | Render the operator's RBAC. |
-| `rbac.aggregateClusterRoles` | `true` | Render aggregate viewer/editor/admin ClusterRoles per tunnel CRD. |
+| `rbac.aggregateClusterRoles` | `true` | Render the (unbound) viewer/editor/admin ClusterRoles per tunnel CRD. |
+| `rbac.aggregateToDefaultRoles` | `false` | Label them `aggregate-to-view/edit/admin`, so every namespace editor can create tunnels. |
 | `webhook.certManager.enabled` | `true` | Use cert-manager to issue the webhook serving cert. |
 | `webhook.certManager.createSelfSignedIssuer` | `true` | Spin up a self-signed `Issuer` (matches upstream). |
 | `webhook.certManager.issuerRef.{name,kind,group}` | `""` / `Issuer` / `cert-manager.io` | External issuer (used when `createSelfSignedIssuer=false`). |
@@ -221,8 +262,8 @@ make -C charts test        # helm-unittest every chart
 make -C charts sync-cloudflare-check
 ```
 
-The `vendor/v0.13.1/` directory holds the pristine upstream manifests so
-diffing the chart against upstream is `diff -ru vendor/v0.13.1
+The `vendor/v0.14.0/` directory holds the pristine upstream manifests so
+diffing the chart against upstream is `diff -ru vendor/v0.14.0
 <(helm template ... | yq 'sort_by(.kind, .metadata.name)')`.
 
 ## Sync workflow

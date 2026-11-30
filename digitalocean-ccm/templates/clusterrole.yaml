@@ -1,6 +1,9 @@
 {{- if .Values.rbac.create -}}
-{{- /* Vendored from the upstream v0.1.68 release manifest
-       (system:cloud-controller-manager). */ -}}
+{{- /* Vendored from the upstream v0.1.73 release manifest
+       (system:cloud-controller-manager). One deliberate difference: upstream
+       grants "*" on nodes; the CCM's node, node-lifecycle, route and service
+       controllers only read, update, patch and delete Node objects (they
+       never create them), so the verbs are listed explicitly. */ -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -18,7 +21,7 @@ rules:
     verbs: ["create", "patch", "update"]
   - apiGroups: [""]
     resources: ["nodes"]
-    verbs: ["*"]
+    verbs: ["get", "list", "watch", "update", "patch", "delete"]
   - apiGroups: [""]
     resources: ["nodes/status"]
     verbs: ["patch"]

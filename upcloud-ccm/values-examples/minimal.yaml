@@ -1,7 +1,8 @@
-# Minimal install: K3s defaults + inline credentials + a stable cluster ID.
+# Minimal install: K3s defaults + an inline API token + a stable cluster ID.
+# A token from a least-privilege sub-account is preferred over a username and
+# password (see the README).
 ccmConfig:
   clusterID: "REPLACE-ME-WITH-uuidgen-OUTPUT"
 credentials:
   create: true
-  username: "REPLACE-ME"
-  password: "REPLACE-ME"
+  token: "REPLACE-ME"

@@ -6,8 +6,8 @@ release:
   name: ut
   namespace: kube-system
 chart:
-  version: 0.1.1
-  appVersion: v0.1.68
+  version: 0.2.0
+  appVersion: v0.1.73
 set:
   credentials.token: dop_v1_test
 
@@ -150,7 +150,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: docker.io/digitalocean/digitalocean-cloud-controller-manager:v0.1.68
+          value: docker.io/digitalocean/digitalocean-cloud-controller-manager:v0.1.73
 
   - it: pins the image by digest when set
     template: templates/deployment.yaml
@@ -183,3 +183,90 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].securityContext.capabilities.drop
           content: ALL
+
+  - it: pins the default image by digest
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: docker.io/digitalocean/digitalocean-cloud-controller-manager@sha256:ac9eebb6b64c9fa68f248d83cb9b75ce40d77e31b52c53fade5dc35af1f305f5
+
+  - it: runs as the image's non-root user
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsNonRoot
+          value: true
+
+  - it: sets the secure port explicitly
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --secure-port=10258
+
+  - it: probes /healthz on the secure port over HTTPS
+    template: templates/deployment.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.enabled
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.failureThreshold
+          value: 6
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            path: /healthz
+            port: 10258
+            scheme: HTTPS
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet
+          value:
+            path: /healthz
+            port: 10258
+            scheme: HTTPS
+
+  - it: moves the probes with securePort
+    template: templates/deployment.yaml
+    set:
+      securePort: 10300
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --secure-port=10300
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.port
+          value: 10300
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
+          value: 10300
+
+  - it: omits a disabled probe
+    template: templates/deployment.yaml
+    set:
+      livenessProbe.enabled: false
+      readinessProbe.enabled: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe
+      - notExists:
+          path: spec.template.spec.containers[0].readinessProbe
+
+  - it: stops the old pod before starting a new one
+    template: templates/deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy.rollingUpdate.maxSurge
+          value: 0
+      - equal:
+          path: spec.strategy.rollingUpdate.maxUnavailable
+          value: 1

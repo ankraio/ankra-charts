@@ -1,4 +1,3 @@
-{{- if not .Values.operator.enabled }}
 {{- if .Values.service.enabled }}
 {{- $servicePorts := include "hermes-agent.servicePorts" . | fromJsonArray -}}
 {{- if eq (len $servicePorts) 0 }}
@@ -45,5 +44,4 @@ spec:
     {{- end }}
   selector:
     {{- include "hermes-agent.selectorLabels" . | nindent 4 }}
-{{- end }}
 {{- end }}

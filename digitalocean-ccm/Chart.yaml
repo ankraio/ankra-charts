@@ -2,8 +2,8 @@ apiVersion: v2
 name: digitalocean-ccm
 description: DigitalOcean Cloud Controller Manager for Kubernetes - chart-ified from the upstream release manifests, with LoadBalancer provisioning, node lifecycle management, and uninitialized-taint clearing.
 type: application
-version: 0.1.2
-appVersion: "v0.1.69"
+version: 0.2.0
+appVersion: "v0.1.73"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
@@ -46,12 +46,20 @@ annotations:
   artifacthub.io/recommendations: |
     - url: https://artifacthub.io/packages/helm/ankra-charts/digitalocean-csi
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: digitalocean-cloud-controller-manager
-      image: docker.io/digitalocean/digitalocean-cloud-controller-manager:v0.1.68
+      image: docker.io/digitalocean/digitalocean-cloud-controller-manager@sha256:ac9eebb6b64c9fa68f248d83cb9b75ce40d77e31b52c53fade5dc35af1f305f5
   artifacthub.io/changes: |
     - kind: changed
-      description: Bump CCM to v0.1.68 for private-IP-only droplet handling.
+      description: CCM v0.1.73 (Go 1.27.4, Kubernetes 1.37.2 libraries; v0.1.72 admits LoadBalancer targets only once a node is Ready), pinned by digest.
+    - kind: security
+      description: The ClusterRole lists the Node verbs the CCM uses (get, list, watch, update, patch, delete) instead of "*".
+    - kind: security
+      description: The pod runs as the image's non-root user 65532 (runAsNonRoot).
     - kind: added
-      description: vpcID value exported as DO_CLUSTER_VPC_ID for LoadBalancer provisioning on custom-VPC clusters.
+      description: Liveness and readiness probes on /healthz of the secure port (securePort, default 10258).
+    - kind: changed
+      description: The default update strategy stops the old pod before starting the new one (maxSurge 0, maxUnavailable 1).
+    - kind: added
+      description: values.schema.json, CHANGELOG.md and a .helmignore that keeps vendor/ out of the package.

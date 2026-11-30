@@ -8,9 +8,7 @@
 
 replicaCount: 2
 
-images:
-  manager:
-    digest: ""
+# The chart default already pins images.manager.digest; do not blank it here.
 
 credentials:
   create: false

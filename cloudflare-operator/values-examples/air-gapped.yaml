@@ -13,11 +13,10 @@ global:
   imagePullSecrets:
     - harbor-pull-secret
 
-images:
-  manager:
-    # Pin by digest, not tag, so even a mutable tag in the mirror cannot
-    # silently drift.
-    digest: ""
+# images.manager.digest stays at the chart default: a mirror copied with
+# `crane copy` / `skopeo copy --all` keeps the same index digest, so even a
+# mutable tag in the mirror cannot silently drift. Override it only if your
+# mirror re-pushes the image under a different digest.
 
 webhook:
   certManager:

@@ -7,6 +7,10 @@ metadata:
     {{- include "server.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.server.replicas }}
+  {{- with .Values.server.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   selector:
     matchLabels:
       {{- include "server.selectorLabels" . | nindent 6 }}
@@ -24,18 +28,23 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "server.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.server.serviceAccount.automountServiceAccountToken }}
       securityContext:
         {{- toYaml .Values.server.podSecurityContext | nindent 8 }}
       containers:
         - name: server
           securityContext:
             {{- toYaml .Values.server.securityContext | nindent 12 }}
-          image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
+          image: {{ include "psono.image" .Values.server.image | quote }}
           imagePullPolicy: {{ .Values.server.image.pullPolicy }}
           ports:
             - name: http
               containerPort: 80
               protocol: TCP
+          {{- with .Values.server.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- with .Values.server.livenessProbe }}
           livenessProbe:
             {{- toYaml . | nindent 12 }}
@@ -50,9 +59,12 @@ spec:
             - name: PSONO_DEBUG
               value: {{ .Values.server.debug | quote }}
             - name: PSONO_HOST_URL
-              value: {{ printf "%s/server" (trimSuffix "/" .Values.base_url) | quote }}
+              value: {{ printf "%s/server" (include "psono.baseUrl" .) | quote }}
+            # Required since server 5.0.12 for registration and unregistration links.
+            - name: PSONO_WEB_CLIENT_URL
+              value: {{ include "psono.baseUrl" . | quote }}
             - name: PSONO_ALLOWED_HOSTS
-              value: {{ .Values.server.allowed_hosts | quote }}
+              value: {{ include "server.allowedHosts" . | quote }}
             - name: PSONO_ALLOWED_DOMAINS
               value: {{ join "," .Values.server.allowed_domains | quote }}
             - name: PSONO_MANAGEMENT_ENABLED
@@ -133,46 +145,19 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.server.database_secret_name }}
                   key: engine
-#            - name: PSONO_EMAIL_FROM
-#              valueFrom:
-#                secretKeyRef:
-#                  name: {{ .Values.server.email_secret_name }}
-#                  key: from
-#            - name: PSONO_EMAIL_HOST
-#              valueFrom:
-#                secretKeyRef:
-#                  name: {{ .Values.server.email_secret_name }}
-#                  key: host
-#            - name: PSONO_EMAIL_PORT
-#              valueFrom:
-#                secretKeyRef:
-#                  name: {{ .Values.server.email_secret_name }}
-#                  key: port
-#            - name: PSONO_EMAIL_USE_TLS
-#              valueFrom:
-#                secretKeyRef:
-#                  name: {{ .Values.server.email_secret_name }}
-#                  key: use_tls
-#            - name: PSONO_EMAIL_USE_SSL
-#              valueFrom:
-#                secretKeyRef:
-#                  name: {{ .Values.server.email_secret_name }}
-#                  key: use_ssl
-#            - name: PSONO_EMAIL_HOST_USER
-#              valueFrom:
-#                secretKeyRef:
-#                  name: {{ .Values.server.email_secret_name }}
-#                  key: user
-#            - name: PSONO_EMAIL_HOST_PASSWORD
-#              valueFrom:
-#                secretKeyRef:
-#                  name: {{ .Values.server.email_secret_name }}
-#                  key: password
-#            - name: PSONO_EMAIL_BACKEND
-#              valueFrom:
-#                secretKeyRef:
-#                  name: {{ .Values.server.email_secret_name }}
-#                  key: backend
+            {{- with .Values.server.email_secret_name }}
+            {{- $secret := . }}
+            {{- range $env, $spec := dict "PSONO_EMAIL_FROM" (list "from" false) "PSONO_EMAIL_HOST" (list "host" false) "PSONO_EMAIL_PORT" (list "port" true) "PSONO_EMAIL_USE_TLS" (list "use_tls" true) "PSONO_EMAIL_USE_SSL" (list "use_ssl" true) "PSONO_EMAIL_HOST_USER" (list "user" true) "PSONO_EMAIL_HOST_PASSWORD" (list "password" true) "PSONO_EMAIL_BACKEND" (list "backend" true) }}
+            - name: {{ $env }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: {{ index $spec 0 }}
+                  {{- if index $spec 1 }}
+                  optional: true
+                  {{- end }}
+            {{- end }}
+            {{- end }}
             {{- range $key, $val := .Values.server.env }}
             - name: {{ $key | quote }}
               value: {{ $val | quote }}
@@ -187,6 +172,8 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/www/html
+            - name: tmp
+              mountPath: /tmp
             {{- with .Values.server.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -204,6 +191,8 @@ spec:
       {{- end }}
       volumes:
         - name: data
+          emptyDir: {}
+        - name: tmp
           emptyDir: {}
         {{- with .Values.server.extraVolumes }}
         {{- toYaml . | nindent 8 }}
