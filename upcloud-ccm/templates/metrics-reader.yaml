@@ -1,0 +1,59 @@
+{{- /*
+A scrape identity for Prometheus: a ServiceAccount allowed only GET on the
+/metrics URL, and a token Secret for it in each enabled monitor's namespace
+(a monitor reads its `authorization` Secret from its own namespace). The
+ServiceMonitor / PodMonitor point their `authorization` at it unless an
+explicit one is configured.
+*/}}
+{{- if include "upcloud-ccm.metricsReaderEnabled" . -}}
+{{- $name := include "upcloud-ccm.metricsReaderName" . -}}
+{{- $namespaces := splitList "," (include "upcloud-ccm.metricsReaderNamespaces" .) -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "upcloud-ccm.labels" . | nindent 4 }}
+rules:
+  - nonResourceURLs: ["/metrics"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "upcloud-ccm.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  {{- range $namespaces }}
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ . }}
+  {{- end }}
+{{- range $namespaces }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ . }}
+  labels:
+    {{- include "upcloud-ccm.labels" $ | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}-token
+  namespace: {{ . }}
+  labels:
+    {{- include "upcloud-ccm.labels" $ | nindent 4 }}
+  annotations:
+    kubernetes.io/service-account.name: {{ $name }}
+type: kubernetes.io/service-account-token
+{{- end }}
+{{- end }}

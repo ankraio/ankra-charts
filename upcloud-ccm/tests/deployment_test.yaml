@@ -92,7 +92,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].env[0].name
-          value: UPCLOUD_USERNAME
+          value: UPCLOUD_API_USER
       - equal:
           path: spec.template.spec.containers[0].env[0].valueFrom.secretKeyRef.name
           value: ut-upcloud-ccm-credentials
@@ -124,7 +124,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].image
-          pattern: ^harbor\.internal/upcloudltd/cloud-controller-manager[:@]
+          pattern: ^harbor\.internal/ankraio/images/upcloud-cloud-controller-manager[:@]
 
   - it: pins by digest when images.ccm.digest is set
     template: templates/deployment.yaml
@@ -133,4 +133,4 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/upcloudltd/cloud-controller-manager@sha256:deadbeef
+          value: ghcr.io/ankraio/images/upcloud-cloud-controller-manager@sha256:deadbeef

@@ -22,7 +22,16 @@ spec:
       scheme: https
       interval: {{ .Values.metrics.serviceMonitor.interval }}
       scrapeTimeout: {{ .Values.metrics.serviceMonitor.scrapeTimeout }}
-      bearerTokenFile: /var/run/secrets/kubernetes.io/serviceaccount/token
+      {{- if .Values.metrics.serviceMonitor.authorization }}
+      authorization:
+        {{- toYaml .Values.metrics.serviceMonitor.authorization | nindent 8 }}
+      {{- else if include "upcloud-ccm.metricsReaderEnabled" . }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "upcloud-ccm.metricsReaderName" . }}-token
+          key: token
+      {{- end }}
       tlsConfig:
         {{- toYaml .Values.metrics.serviceMonitor.tlsConfig | nindent 8 }}
       {{- with .Values.metrics.serviceMonitor.relabelings }}
