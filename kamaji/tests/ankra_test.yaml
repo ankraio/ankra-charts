@@ -1,0 +1,107 @@
+# Ankra's edits to the vendored upstream chart (scripts/sync-kamaji.sh). This
+# directory survives a re-vendor; everything else under kamaji/ is upstream's.
+suite: ankra hardening of the vendored kamaji chart
+templates:
+  - templates/controller.yaml
+  - templates/kubeconfiggenerator-deployment.yaml
+release:
+  name: ci
+  namespace: kamaji-system
+tests:
+  - it: pins the controller image by tag and digest and pulls it IfNotPresent
+    template: templates/controller.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^clastix/kamaji:[0-9]+\\.[0-9]+\\.[0-9]+-edge@sha256:[a-f0-9]{64}$"
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: pins the kubeconfig generator to the same image
+    template: templates/kubeconfiggenerator-deployment.yaml
+    set:
+      kubeconfigGenerator.enabled: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^clastix/kamaji:[0-9]+\\.[0-9]+\\.[0-9]+-edge@sha256:[a-f0-9]{64}$"
+
+  - it: falls back to the tag alone when the digest is cleared
+    template: templates/controller.yaml
+    set:
+      image.digest: ""
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^clastix/kamaji:[0-9]+\\.[0-9]+\\.[0-9]+-edge$"
+
+  - it: hardens the controller container
+    template: templates/controller.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+
+  - it: keeps /tmp writable for the read-only controller
+    template: templates/controller.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            mountPath: /tmp
+            name: tmp
+
+  - it: hardens the kubeconfig generator container
+    template: templates/kubeconfiggenerator-deployment.yaml
+    set:
+      kubeconfigGenerator.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value:
+            - ALL
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsNonRoot
+          value: true
+
+  - it: binds the unauthenticated metrics listener to the loopback address
+    template: templates/controller.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --metrics-bind-address=127.0.0.1:8080
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --disable-telemetry
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --metrics-bind-address=:8080
+
+  - it: serves authenticated HTTPS metrics when asked
+    template: templates/controller.yaml
+    set:
+      metricsBindAddress: ":8080"
+      extraArgs:
+        - --metrics-secure
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --metrics-secure
