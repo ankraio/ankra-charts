@@ -23,7 +23,7 @@ ARG HELM_VERSION=v4.3.2
 ARG HELM_SHA256=d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
 ARG KUSTOMIZE_VERSION=v5.8.3
 
-FROM golang:1.27.4@sha256:5e8afd493a7124a8586e134d9b532731161d4b9becf9dee5a5956b107426f93d AS kustomize
+FROM golang:1.27.4@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS kustomize
 
 ARG KUSTOMIZE_VERSION
 
@@ -31,7 +31,7 @@ RUN CGO_ENABLED=0 GOBIN=/out go install -trimpath -ldflags='-s -w' \
         "sigs.k8s.io/kustomize/kustomize/v5@${KUSTOMIZE_VERSION}" \
     && /out/kustomize version | grep -qx "${KUSTOMIZE_VERSION}"
 
-FROM bridgecrew/checkov:3.4.5@sha256:122602cf32cc72286155d39f1f234b7b594818f7b8d7fdf490701620e521368b AS helm
+FROM bridgecrew/checkov:3.4.11@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566 AS helm
 
 ARG HELM_VERSION
 ARG HELM_SHA256
@@ -41,7 +41,7 @@ RUN echo "${HELM_SHA256}  /tmp/helm.tar.gz" | sha256sum -c - \
     && tar -xzf /tmp/helm.tar.gz -C /tmp linux-amd64/helm \
     && /tmp/linux-amd64/helm version --short | grep -q "^${HELM_VERSION}+"
 
-FROM bridgecrew/checkov:3.4.5@sha256:122602cf32cc72286155d39f1f234b7b594818f7b8d7fdf490701620e521368b
+FROM bridgecrew/checkov:3.4.11@sha256:68da9ede242807850ab346b533dc1e4d2b00e15a9e6b4b595654d39c7f2e2566
 
 ARG HELM_VERSION
 ARG KUSTOMIZE_VERSION

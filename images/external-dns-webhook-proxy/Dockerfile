@@ -18,7 +18,7 @@
 # CVEs. v0.2.0 was built with Go 1.26.8 and carried four HIGH stdlib findings
 # fixed in 1.26.9 and 1.26.10; v0.2.1 is the same code built with 1.26.11.
 # go.mod's toolchain line names the same release.
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine3.24@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 
 ARG TARGETOS
 ARG TARGETARCH
