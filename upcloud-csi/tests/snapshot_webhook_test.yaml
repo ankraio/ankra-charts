@@ -11,18 +11,18 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders ValidatingWebhookConfig + RBAC + Deployment + Service when enabled
+  - it: renders ValidatingWebhookConfig + ServiceAccount + RBAC + Deployment + Service when enabled
     set:
       snapshotWebhook.enabled: true
     asserts:
       - hasDocuments:
-          count: 5
+          count: 6
 
   - it: TLS secret name is overridable
     set:
       snapshotWebhook.enabled: true
       snapshotWebhook.tlsSecretName: my-tls
-    documentIndex: 3
+    documentIndex: 4
     asserts:
       - isKind:
           of: Deployment
@@ -56,3 +56,36 @@ tests:
       - equal:
           path: webhooks[0].admissionReviewVersions
           value: ["v1"]
+
+  - it: runs as its own ServiceAccount, bound only to its read-only role
+    set:
+      snapshotWebhook.enabled: true
+    asserts:
+      - equal:
+          path: metadata.name
+          value: csi-upcloud-snapshot-webhook-sa
+        documentIndex: 1
+      - isKind:
+          of: ServiceAccount
+        documentIndex: 1
+      - equal:
+          path: subjects[0].name
+          value: csi-upcloud-snapshot-webhook-sa
+        documentIndex: 3
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: csi-upcloud-snapshot-webhook-sa
+        documentIndex: 4
+
+  - it: leaves the ServiceAccount to the operator when serviceAccount.create=false
+    set:
+      snapshotWebhook.enabled: true
+      serviceAccount.create: false
+      serviceAccount.snapshotWebhookName: my-webhook-sa
+    asserts:
+      - hasDocuments:
+          count: 5
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: my-webhook-sa
+        documentIndex: 3

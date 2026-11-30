@@ -83,19 +83,142 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: registry.k8s.io/sig-storage/csi-provisioner:v6.4.0
+          value: registry.k8s.io/sig-storage/csi-provisioner@sha256:9e76a2c599ffd7a66f08feeb62ddec61e3545eaa442f8f8f6a495569c0b06829
       - equal:
           path: spec.template.spec.containers[1].image
-          value: registry.k8s.io/sig-storage/csi-attacher:v4.13.0
+          value: registry.k8s.io/sig-storage/csi-attacher@sha256:b398d0f5a30202b5261412023b24057bc5a493d8b2b5dad25ebf5c89966e1559
       - equal:
           path: spec.template.spec.containers[2].image
-          value: registry.k8s.io/sig-storage/csi-resizer:v2.3.0
+          value: registry.k8s.io/sig-storage/csi-resizer@sha256:d5b040c2f6ffb25127169feeb845aaf1fa3279e510d71fbebe386b5becc625cc
       - equal:
           path: spec.template.spec.containers[3].image
-          value: registry.k8s.io/sig-storage/csi-snapshotter:v8.7.0
+          value: registry.k8s.io/sig-storage/csi-snapshotter@sha256:b534b99edb61a5f95e297da8e2a133d36e27ad098e2f643393986e86f093d425
       - equal:
           path: spec.template.spec.containers[4].image
-          value: ghcr.io/upcloudltd/upcloud-csi@sha256:6a47b1b3bc5eb90c91d5de9b1eac2eb221f71a8a0a26250fbdb7ad77e1a4aa6d
+          value: ghcr.io/upcloudltd/upcloud-csi@sha256:f1076fc7a7e6743a8190bf3f54b360168d8e98003a8fab81f9c0a9ead88c9d0d
+
+  - it: falls back to the sidecar tag when its digest is cleared
+    template: templates/controller-statefulset.yaml
+    set:
+      images.provisioner.digest: ""
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.k8s.io/sig-storage/csi-provisioner:v6.4.1
+
+  - it: passes username and password by default, and no token
+    template: templates/controller-statefulset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[4].env
+          content:
+            name: UPCLOUD_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                name: upcloud-ccm-credentials
+                key: password
+      - notContains:
+          path: spec.template.spec.containers[4].env
+          content:
+            name: UPCLOUD_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: upcloud-ccm-credentials
+                key: token
+
+  - it: passes only UPCLOUD_TOKEN with authMethod=token on an existing Secret
+    template: templates/controller-statefulset.yaml
+    set:
+      credentials.authMethod: token
+      credentials.existingSecret: upcloud-storage-token
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[4].env
+          content:
+            name: UPCLOUD_TOKEN
+            valueFrom:
+              secretKeyRef:
+                name: upcloud-storage-token
+                key: token
+      - lengthEqual:
+          path: spec.template.spec.containers[4].env
+          count: 3
+
+  - it: honours credentials.tokenKey
+    template: templates/controller-statefulset.yaml
+    set:
+      credentials.authMethod: token
+      credentials.tokenKey: api-token
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[4].env[1].valueFrom.secretKeyRef.key
+          value: api-token
+
+  - it: renders a token-only Secret when credentials.token is set
+    template: templates/secret.yaml
+    set:
+      credentials.create: true
+      credentials.existingSecret: ""
+      credentials.token: ucat_example
+    asserts:
+      - equal:
+          path: stringData.token
+          value: ucat_example
+      - notExists:
+          path: stringData.username
+      - notExists:
+          path: stringData.password
+
+  - it: infers token auth from credentials.token in the controller
+    template: templates/controller-statefulset.yaml
+    set:
+      credentials.create: true
+      credentials.existingSecret: ""
+      credentials.token: ucat_example
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[4].env[1].name
+          value: UPCLOUD_TOKEN
+      - equal:
+          path: spec.template.spec.containers[4].env[1].valueFrom.secretKeyRef.name
+          value: ut-upcloud-csi-credentials
+
+  - it: refuses create=true with token auth and no token
+    template: templates/secret.yaml
+    set:
+      credentials.create: true
+      credentials.existingSecret: ""
+      credentials.authMethod: token
+    asserts:
+      - failedTemplate:
+          errorPattern: "requires credentials.token"
+
+  - it: refuses an unknown authMethod
+    template: templates/controller-statefulset.yaml
+    set:
+      credentials.authMethod: oauth
+    asserts:
+      - failedTemplate:
+          errorPattern: "authMethod"
+
+  - it: passes --zone to the controller when zone is set
+    template: templates/controller-statefulset.yaml
+    set:
+      zone: fi-hel1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[4].args
+          content: "--zone=fi-hel1"
+
+  - it: passes no --zone to the controller by default
+    template: templates/controller-statefulset.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[4].args
+          content: "--zone=fi-hel1"
+      - contains:
+          path: spec.template.spec.containers[4].args
+          content: "--mode=monolith"
 
   - it: appends controller.sidecarExtraArgs to the matching sidecar only
     template: templates/controller-statefulset.yaml

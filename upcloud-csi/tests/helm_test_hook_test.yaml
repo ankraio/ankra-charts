@@ -45,3 +45,10 @@ tests:
       - equal:
           path: spec.storageClassName
           value: upcloud-block-storage-standard
+
+  - it: pins the busybox test image by digest
+    documentIndex: 1
+    asserts:
+      - equal:
+          path: spec.containers[0].image
+          value: registry.k8s.io/e2e-test-images/busybox@sha256:a9155b13325b2abef48e71de77bb8ac015412a566829f621d06bfae5c699b1b9

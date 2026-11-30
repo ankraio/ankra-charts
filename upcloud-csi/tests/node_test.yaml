@@ -52,3 +52,71 @@ tests:
       - equal:
           path: spec.template.spec.dnsPolicy
           value: ClusterFirstWithHostNet
+
+  - it: runs in monolith mode with the account credentials by default
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: "--mode=monolith"
+      - contains:
+          path: spec.template.spec.containers[1].env
+          content:
+            name: UPCLOUD_USERNAME
+            valueFrom:
+              secretKeyRef:
+                name: upcloud-ccm-credentials
+                key: username
+
+  - it: runs in node mode with no credentials at all when zone is set
+    set:
+      zone: fi-hel1
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: "--mode=node"
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: "--zone=fi-hel1"
+      - notContains:
+          path: spec.template.spec.containers[1].args
+          content: "--mode=monolith"
+      - lengthEqual:
+          path: spec.template.spec.containers[1].env
+          count: 2
+      - equal:
+          path: spec.template.spec.containers[1].env[0].name
+          value: CSI_ENDPOINT
+      - equal:
+          path: spec.template.spec.containers[1].env[1].name
+          value: NODE_ID
+
+  - it: does not roll the node pods on a credential change when zone is set
+    set:
+      zone: fi-hel1
+      credentials.create: true
+      credentials.existingSecret: ""
+      credentials.token: ucat_example
+    asserts:
+      - notExists:
+          path: spec.template.metadata.annotations["checksum/secret"]
+
+  - it: passes the token to a monolith node when token auth is used
+    set:
+      credentials.authMethod: token
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[1].env[1].name
+          value: UPCLOUD_TOKEN
+
+  - it: rejects a malformed zone
+    set:
+      zone: "Fi Hel1"
+    asserts:
+      - failedTemplate:
+          errorPattern: "zone"
+
+  - it: pins csi-node-driver-registrar v2.18.1 by digest
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.k8s.io/sig-storage/csi-node-driver-registrar@sha256:f847fb218cdf1d0f0fa79772ca6f46e11d25635eb49c06efb5dccd00b5245ef5

@@ -1,0 +1,27 @@
+suite: snapshot-controller deployment
+templates:
+  - templates/snapshot-controller-deployment.yaml
+release:
+  name: ut
+  namespace: kube-system
+
+tests:
+  - it: runs as its own ServiceAccount, not the controller's
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: csi-upcloud-snapshot-controller-sa
+
+  - it: honours serviceAccount.snapshotControllerName
+    set:
+      serviceAccount.snapshotControllerName: my-snapshot-controller
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: my-snapshot-controller
+
+  - it: runs snapshot-controller v8.7.1 by digest
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.k8s.io/sig-storage/snapshot-controller@sha256:d3c3893704c86f0fe428a6429c705b7103a653bea151db0fc5ab0fdb25bb2290

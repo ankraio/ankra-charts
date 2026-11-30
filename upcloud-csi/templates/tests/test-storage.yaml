@@ -58,7 +58,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: writer
-      image: "{{ .Values.tests.image.registry }}/{{ .Values.tests.image.repository }}:{{ .Values.tests.image.tag }}"
+      image: {{ include "upcloud-csi.image" (dict "image" .Values.tests.image "context" .) }}
       imagePullPolicy: {{ .Values.tests.image.pullPolicy }}
       securityContext:
         allowPrivilegeEscalation: false
