@@ -50,6 +50,17 @@ token has to reach the pod the same way any other credential does.
 {{- if and .Values.ingress.enabled (not .Values.service.enabled) -}}
 {{- fail "ingress.enabled=true requires service.enabled=true." -}}
 {{- end -}}
+{{/*
+A Claude subscription (Pro/Max) belongs to one person under Anthropic's
+consumer terms. session mode is for that person's own workload; reaching it
+from an Ingress, a LoadBalancer or NodePort Service, or other namespaces turns
+the login into a shared API and puts the account at risk. This rule runs even with
+hardening.enabled=false because it is a licensing line, not a posture choice.
+*/}}
+{{- $exposure := include "claude-code-openai-wrapper.exposureReasons" . | fromJsonArray -}}
+{{- if and (eq .Values.auth.method "session") (gt (len $exposure) 0) (not .Values.hardening.allowSessionModeExposure) -}}
+{{- fail (printf "auth.method=session is for one person's own use: a Claude subscription login must not be served as a shared API, and this release is reachable beyond its namespace (%s). Use auth.method=api-key, bedrock or vertex for anything shared, or, if every caller is you alone (for example your own agent in another namespace), set hardening.allowSessionModeExposure=true." (join "; " $exposure)) -}}
+{{- end -}}
 {{- end -}}
 
 {{- define "claude-code-openai-wrapper.validateHardening" -}}
@@ -65,12 +76,28 @@ token has to reach the pod the same way any other credential does.
 {{- end -}}
 
 {{/*
-Any Ingress makes every endpoint reachable from outside the cluster, including
-POST /v1/tools/config, which switches on Claude Code's Read/Write/Bash tools
-inside the pod. API_KEY is the wrapper's own bearer-token protection.
+Anything that reaches the API from outside the release namespace - an Ingress,
+a LoadBalancer or NodePort Service, other namespaces admitted by the
+NetworkPolicy - can call every endpoint, including POST /v1/tools/config and
+/v1/messages, which run Claude Code's Read/Write/Bash tools inside the pod.
+API_KEY is the wrapper's own bearer-token protection, and upstream serves
+without it when it is unset. So once the release is exposed:
+- with inline secrets, API_KEY must be one of them (checked here);
+- with an existing Secret or an ExternalSecret, the chart cannot read the
+  Secret at render time, so the Deployment reads API_KEY through a
+  secretKeyRef with optional: false, and the pod refuses to start without it.
 */}}
-{{- if and .Values.ingress.enabled (not $hardening.allowUnauthenticatedIngress) (not (include "claude-code-openai-wrapper.secretManagedExternally" .)) (not (has "API_KEY" $inlineSecretKeys)) -}}
-{{- fail "ingress.enabled=true requires an API_KEY for the wrapper's bearer-token protection: add the key to secrets.existingSecret or the ExternalSecret, or supply secrets.API_KEY (waive with hardening.allowUnauthenticatedIngress=true)." -}}
+{{- $exposure := include "claude-code-openai-wrapper.exposureReasons" . | fromJsonArray -}}
+{{- if and (include "claude-code-openai-wrapper.apiKeyRequired" .) (not (include "claude-code-openai-wrapper.secretManagedExternally" .)) (not (has "API_KEY" $inlineSecretKeys)) -}}
+{{- fail (printf "the wrapper is reachable beyond its namespace (%s), so it requires an API_KEY for its bearer-token protection: add the key to secrets.existingSecret or the ExternalSecret, or supply secrets.API_KEY (waive with hardening.allowUnauthenticatedAccess=true)." (join "; " $exposure)) -}}
+{{- end -}}
+
+{{/*
+Without TLS the bearer token and every prompt and completion cross the network
+in clear text.
+*/}}
+{{- if and .Values.ingress.enabled (not .Values.ingress.tls) (not $hardening.allowIngressWithoutTls) -}}
+{{- fail "ingress.enabled=true without ingress.tls sends the API_KEY bearer token, prompts and completions in clear text: add an ingress.tls entry (waive with hardening.allowIngressWithoutTls=true, for example when TLS ends at a load balancer in front of the ingress controller)." -}}
 {{- end -}}
 
 {{- if and (has "*" .Values.server.corsOrigins) (not $hardening.allowWildcardCors) -}}

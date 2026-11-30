@@ -29,3 +29,9 @@ ingress:
       paths:
         - path: /
           pathType: Prefix
+  # Required unless waived (hardening.allowIngressWithoutTls): the bearer
+  # token and every prompt cross this hop.
+  tls:
+    - secretName: claude-api-tls
+      hosts:
+        - claude-api.internal.example.com
