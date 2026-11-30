@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "ankra-cloud-csi values",
+  "description": "Types of the values the chart reads. Keys the chart does not know are allowed, so a values file written for another chart version still renders.",
+  "type": "object",
+  "definitions": {
+    "duration": { "type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$" },
+    "sidecar": {
+      "type": "object",
+      "properties": {
+        "image": { "type": "string", "minLength": 1 },
+        "resources": { "type": "object" }
+      }
+    }
+  },
+  "properties": {
+    "api": {
+      "type": "object",
+      "properties": {
+        "url": { "type": "string", "minLength": 1 },
+        "existingSecret": { "type": "string" },
+        "existingSecretKey": { "type": "string", "minLength": 1 },
+        "token": { "type": "string" },
+        "caBundle": {
+          "type": "object",
+          "properties": {
+            "existingSecret": { "type": "string" },
+            "key": { "type": "string", "minLength": 1 }
+          }
+        }
+      }
+    },
+    "defaultZone": { "type": "string" },
+    "image": {
+      "type": "object",
+      "properties": {
+        "repository": { "type": "string", "minLength": 1 },
+        "tag": { "type": "string" },
+        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+      }
+    },
+    "imagePullSecrets": { "type": "array" },
+    "sidecars": {
+      "type": "object",
+      "properties": {
+        "provisioner": { "$ref": "#/definitions/sidecar" },
+        "attacher": { "$ref": "#/definitions/sidecar" },
+        "resizer": { "$ref": "#/definitions/sidecar" },
+        "snapshotter": { "$ref": "#/definitions/sidecar" },
+        "nodeDriverRegistrar": { "$ref": "#/definitions/sidecar" },
+        "livenessProbe": { "$ref": "#/definitions/sidecar" }
+      }
+    },
+    "capacity": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "pollInterval": { "$ref": "#/definitions/duration" },
+        "cacheTTL": { "$ref": "#/definitions/duration" }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "properties": {
+        "replicas": { "type": "integer", "minimum": 0 },
+        "spreadAcrossNodes": { "type": "boolean" },
+        "podDisruptionBudget": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" }
+          }
+        },
+        "operationTimeout": { "$ref": "#/definitions/duration" },
+        "sidecarTimeout": { "$ref": "#/definitions/duration" },
+        "apiRequestsPerMinute": { "type": "integer", "minimum": 0 },
+        "attacherWorkers": { "type": "integer", "minimum": 1 },
+        "resources": { "type": "object" },
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "affinity": { "type": ["object", "null"] },
+        "priorityClassName": { "type": "string" }
+      }
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "kubeletDir": { "type": "string", "minLength": 1 },
+        "maxVolumesPerNode": { "type": "integer", "minimum": 1 },
+        "healthz": {
+          "type": "object",
+          "properties": {
+            "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+            "bindAddress": { "type": "string" }
+          }
+        },
+        "resources": { "type": "object" },
+        "nodeSelector": { "type": "object" },
+        "tolerations": { "type": "array" },
+        "priorityClassName": { "type": "string" }
+      }
+    },
+    "storageClasses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "tier": { "type": "string" },
+          "default": { "type": "boolean" },
+          "fsType": { "type": "string", "enum": ["ext4", "xfs"] },
+          "reclaimPolicy": { "type": "string", "enum": ["Delete", "Retain"] }
+        }
+      }
+    },
+    "storageClassDefaults": {
+      "type": "object",
+      "properties": {
+        "reclaimPolicy": { "type": "string", "enum": ["Delete", "Retain"] },
+        "allowVolumeExpansion": { "type": "boolean" },
+        "fsType": { "type": "string", "enum": ["ext4", "xfs"] }
+      }
+    },
+    "volumeSnapshotClass": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "name": { "type": "string", "minLength": 1 },
+        "default": { "type": "boolean" },
+        "deletionPolicy": { "type": "string", "enum": ["Delete", "Retain"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+suite: rbac
+templates:
+  - templates/rbac.yaml
+release:
+  name: ankra-cloud-csi
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud
+
+tests:
+  - it: grants the controller no access to Secrets
+    documentIndex: 2
+    asserts:
+      - isKind:
+          of: ClusterRole
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "list"]
+
+  - it: keeps the leader election leases in the release namespace
+    documentIndex: 4
+    asserts:
+      - isKind:
+          of: Role
+      - equal:
+          path: metadata.namespace
+          value: kube-system
+      - equal:
+          path: rules[0].resources
+          value: ["leases"]
+
+  - it: renders the capacity Role only with capacity tracking on
+    set:
+      capacity.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 6

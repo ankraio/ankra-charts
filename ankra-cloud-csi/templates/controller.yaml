@@ -33,9 +33,9 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.controller.affinity }}
+      {{- with include "ankra-cloud-csi.controllerAffinity" . | trim }}
       affinity:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
       {{- end }}
       securityContext:
         runAsNonRoot: true
@@ -115,6 +115,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.sidecars.provisioner.resources | nindent 12 }}
         - name: csi-attacher
           image: {{ .Values.sidecars.attacher.image }}
           args:
@@ -134,6 +136,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.sidecars.attacher.resources | nindent 12 }}
         - name: csi-resizer
           image: {{ .Values.sidecars.resizer.image }}
           args:
@@ -150,6 +154,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.sidecars.resizer.resources | nindent 12 }}
         - name: csi-snapshotter
           image: {{ .Values.sidecars.snapshotter.image }}
           args:
@@ -166,6 +172,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.sidecars.snapshotter.resources | nindent 12 }}
         - name: liveness-probe
           image: {{ .Values.sidecars.livenessProbe.image }}
           args:
@@ -179,6 +187,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.sidecars.livenessProbe.resources | nindent 12 }}
       volumes:
         - name: socket-dir
           emptyDir: {}

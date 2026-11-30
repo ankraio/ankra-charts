@@ -1,0 +1,40 @@
+suite: pod disruption budget
+templates:
+  - templates/pdb.yaml
+release:
+  name: ankra-cloud-csi
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud
+
+tests:
+  - it: renders no budget for one replica, which would block every drain of its node
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: lets one of two replicas go during a drain
+    set:
+      controller.replicas: 2
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: PodDisruptionBudget
+      - equal:
+          path: spec.maxUnavailable
+          value: 1
+      - equal:
+          path: spec.selector.matchLabels
+          value:
+            app.kubernetes.io/name: ankra-cloud-csi
+            app.kubernetes.io/instance: ankra-cloud-csi
+            app.kubernetes.io/component: controller
+
+  - it: can be turned off
+    set:
+      controller.replicas: 2
+      controller.podDisruptionBudget.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0

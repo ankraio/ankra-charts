@@ -1,0 +1,102 @@
+suite: node
+templates:
+  - templates/node.yaml
+release:
+  name: ankra-cloud-csi
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud
+
+tests:
+  - it: runs on the host network
+    asserts:
+      - equal:
+          path: spec.template.spec.hostNetwork
+          value: true
+
+  - it: serves the livenessprobe on the node's loopback only, and the kubelet probes it there
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[2].name
+          value: liveness-probe
+      - contains:
+          path: spec.template.spec.containers[2].args
+          content: --http-endpoint=127.0.0.1:9809
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet
+          value:
+            host: 127.0.0.1
+            path: /healthz
+            port: healthz
+      - equal:
+          path: spec.template.spec.containers[0].ports
+          value:
+            - name: healthz
+              containerPort: 9809
+
+  - it: takes another port, and an IPv6 loopback in brackets
+    set:
+      node.healthz.port: 19809
+      node.healthz.bindAddress: "::1"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[2].args
+          content: --http-endpoint=[::1]:19809
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.host
+          value: "::1"
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 19809
+
+  - it: listens on every interface, and probes the node address, when the bind address is empty
+    set:
+      node.healthz.bindAddress: ""
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[2].args
+          content: --http-endpoint=:9809
+      - notExists:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.host
+
+  - it: gives both sidecars a request and a memory limit
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: node-driver-registrar
+      - equal:
+          path: spec.template.spec.containers[1].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+      - equal:
+          path: spec.template.spec.containers[2].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+
+  - it: drops privileges in the sidecars; only the driver, which mounts, is privileged
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.privileged
+          value: true
+      - equal:
+          path: spec.template.spec.containers[1].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      - equal:
+          path: spec.template.spec.containers[2].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

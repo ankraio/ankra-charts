@@ -1,0 +1,177 @@
+suite: controller
+templates:
+  - templates/controller.yaml
+release:
+  name: ankra-cloud-csi
+  namespace: kube-system
+set:
+  api.existingSecret: ankra-cloud
+
+tests:
+  - it: runs one replica by default with no anti-affinity of its own
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - notExists:
+          path: spec.template.spec.affinity
+
+  - it: gives every container a CPU and memory request and a memory limit, and no CPU limit
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.containers
+          count: 6
+      - exists:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[1].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[2].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[3].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[4].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[5].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[1].resources.requests.memory
+      - exists:
+          path: spec.template.spec.containers[5].resources.limits.memory
+      - notExists:
+          path: spec.template.spec.containers[1].resources.limits.cpu
+      - equal:
+          path: spec.template.spec.containers[1].name
+          value: csi-provisioner
+      - equal:
+          path: spec.template.spec.containers[1].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+      - equal:
+          path: spec.template.spec.containers[5].name
+          value: liveness-probe
+      - equal:
+          path: spec.template.spec.containers[5].resources
+          value:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+
+  - it: takes a sidecar's resources from its values
+    set:
+      sidecars.attacher.resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 512Mi
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[2].name
+          value: csi-attacher
+      - equal:
+          path: spec.template.spec.containers[2].resources
+          value:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+
+  - it: runs every container as non-root with a read-only root file system and no capabilities
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+      - equal:
+          path: spec.template.spec.containers[4].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+  - it: elects a leader in every controller sidecar, so more replicas are safe
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: --leader-election
+      - contains:
+          path: spec.template.spec.containers[2].args
+          content: --leader-election
+      - contains:
+          path: spec.template.spec.containers[3].args
+          content: --leader-election
+      - contains:
+          path: spec.template.spec.containers[4].args
+          content: --leader-election
+
+  - it: spreads two replicas across nodes and keeps the given node affinity
+    set:
+      controller.replicas: 2
+      controller.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/control-plane
+                    operator: Exists
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+      - equal:
+          path: spec.template.spec.affinity.podAntiAffinity
+          value:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ankra-cloud-csi
+                      app.kubernetes.io/instance: ankra-cloud-csi
+                      app.kubernetes.io/component: controller
+
+  - it: leaves a podAntiAffinity the values set alone
+    set:
+      controller.replicas: 2
+      controller.affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: topology.kubernetes.io/zone
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/component: controller
+    asserts:
+      - notExists:
+          path: spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution
+      - equal:
+          path: spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0].topologyKey
+          value: topology.kubernetes.io/zone
+
+  - it: adds no anti-affinity when spreading is off
+    set:
+      controller.replicas: 2
+      controller.spreadAcrossNodes: false
+    asserts:
+      - notExists:
+          path: spec.template.spec.affinity
