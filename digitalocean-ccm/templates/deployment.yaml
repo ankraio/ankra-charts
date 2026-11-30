@@ -71,6 +71,7 @@ spec:
             - /bin/digitalocean-cloud-controller-manager
           args:
             - --leader-elect={{ .Values.leaderElect }}
+            - --secure-port={{ .Values.securePort }}
             - --v={{ .Values.logVerbosity }}
             {{- with .Values.extraArgs }}
             {{- toYaml . | nindent 12 }}
@@ -92,5 +93,13 @@ spec:
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          {{- if .Values.livenessProbe.enabled }}
+          livenessProbe:
+            {{- include "digitalocean-ccm.probe" (dict "probe" .Values.livenessProbe "port" .Values.securePort) | nindent 12 }}
+          {{- end }}
+          {{- if .Values.readinessProbe.enabled }}
+          readinessProbe:
+            {{- include "digitalocean-ccm.probe" (dict "probe" .Values.readinessProbe "port" .Values.securePort) | nindent 12 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}

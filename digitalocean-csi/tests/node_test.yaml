@@ -5,8 +5,8 @@ release:
   name: ut
   namespace: kube-system
 chart:
-  version: 0.1.0
-  appVersion: v4.17.0
+  version: 0.2.0
+  appVersion: v4.22.0
 set:
   credentials.token: dop_v1_test
 
@@ -67,3 +67,54 @@ tests:
           path: spec.template.spec.tolerations
           content:
             operator: Exists
+
+  - it: pins the udev deleter to an alpine release by digest
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: docker.io/library/alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+
+  - it: runs the udev deleter as root with every capability dropped
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext
+          value:
+            runAsUser: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+
+  - it: restricts the node-driver-registrar
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].name
+          value: csi-node-driver-registrar
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.k8s.io/sig-storage/csi-node-driver-registrar@sha256:b7fefd08651f00ac4df1a196ed4c621c2451fbb899297fe9fad9e36c667af0c0
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - contains:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          content: ALL
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.seccompProfile.type
+          value: RuntimeDefault
+
+  - it: appends node.extraArgs to the node plugin flags
+    set:
+      node.extraArgs:
+        - --device-wait-timeout=60s
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: --device-wait-timeout=60s

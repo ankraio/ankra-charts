@@ -29,42 +29,60 @@ images:
     # -- Tag. Empty string falls back to `.Chart.AppVersion`.
     tag: ""
     # -- Image digest (sha256:...). Takes precedence over `tag` when set.
-    digest: "sha256:790f483b9b7d2783d4d836b2b7da5602e6be85c5884842b496d3609baafc19bd"
+    digest: "sha256:30178a778dc72794c4a8f3d6d25e37f0ad231481cf488db27c3f9e0b599c7743"
     pullPolicy: IfNotPresent
+  # The sidecar tags follow upstream's release manifest. Each `digest` is the
+  # multi-arch index digest of its `tag` and wins over it: change both
+  # together (scripts/sync-upstream.sh patches the tag only).
   provisioner:
     registry: registry.k8s.io
     repository: sig-storage/csi-provisioner
-    tag: "v6.2.0"
+    tag: "v6.3.0"
+    # -- Multi-arch index digest of `tag`; takes precedence over it.
+    digest: "sha256:a4b0b1a37605b7b04a293e136edf7006ec1786a8eb3f4e5a945f81d667dcc371"
     pullPolicy: IfNotPresent
   attacher:
     registry: registry.k8s.io
     repository: sig-storage/csi-attacher
-    tag: "v4.11.0"
+    tag: "v4.13.0"
+    # -- Multi-arch index digest of `tag`; takes precedence over it.
+    digest: "sha256:d1a26170efed45491074ca4545c81844eee2b9043fb885ac01fb4aed6f8b72d2"
     pullPolicy: IfNotPresent
   snapshotter:
     registry: registry.k8s.io
     repository: sig-storage/csi-snapshotter
-    tag: "v8.5.0"
+    tag: "v8.6.0"
+    # -- Multi-arch index digest of `tag`; takes precedence over it.
+    digest: "sha256:42af0929bcd60a43499825c078a60ff0534e08af8fbeb283aa391be40feb9f3e"
     pullPolicy: IfNotPresent
   resizer:
     registry: registry.k8s.io
     repository: sig-storage/csi-resizer
-    tag: "v2.1.0"
+    tag: "v2.2.1"
+    # -- Multi-arch index digest of `tag`; takes precedence over it.
+    digest: "sha256:ea1d25e23479000c7e8eeb92d827df66258df4e482ca054c5e7ce3fc0f5c41a5"
     pullPolicy: IfNotPresent
   nodeDriverRegistrar:
     registry: registry.k8s.io
     repository: sig-storage/csi-node-driver-registrar
-    tag: "v2.16.0"
+    tag: "v2.18.0"
+    # -- Multi-arch index digest of `tag`; takes precedence over it.
+    digest: "sha256:b7fefd08651f00ac4df1a196ed4c621c2451fbb899297fe9fad9e36c667af0c0"
     pullPolicy: IfNotPresent
   snapshotController:
     registry: registry.k8s.io
     repository: sig-storage/snapshot-controller
-    tag: "v8.5.0"
+    tag: "v8.6.0"
+    # -- Multi-arch index digest of `tag`; takes precedence over it.
+    digest: "sha256:81e79f205083f105e573ba2ebfe5964ede7f69a154e8627f53ebbbccd3ed9f70"
     pullPolicy: IfNotPresent
+  # -- Init container that deletes DigitalOcean's automount udev rule on each
+  # node. Upstream uses floating `alpine:3`; the chart pins a release by digest.
   automountUdevDeleter:
     registry: docker.io
     repository: library/alpine
-    tag: "3"
+    tag: "3.24.4"
+    digest: "sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"
     pullPolicy: IfNotPresent
 
 credentials:
@@ -126,6 +144,30 @@ controller:
   podLabels: {}
   # -- Logging verbosity for plugin and sidecars.
   logVerbosity: 5
+  # -- Extra flags for the DO plugin in the controller, appended after the
+  # chart's (e.g. `--attach-volume-directly=false` restores the pre-v4.22.0
+  # attach pre-check, `--do-api-rate-limit=5`).
+  extraArgs: []
+  # -- Pod-level security context. Every container in the controller pod
+  # (the four sidecars and the plugin) runs as the same non-root user: the
+  # sidecars must be able to connect to the plugin's socket in the shared
+  # emptyDir, and the controller half of the plugin only calls the
+  # DigitalOcean API.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Container-level security context for every controller container.
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    capabilities:
+      drop:
+        - ALL
 
 node:
   # -- Node selector for the DaemonSet.
@@ -140,6 +182,19 @@ node:
   # droplets ("resource busy" errors on attach).
   automountUdevDeleter:
     enabled: true
+    # -- Security context of the init container. It runs as root because it
+    # deletes a root-owned file in the host's `/etc/udev/rules.d`; as owner of
+    # that directory root needs no capability for it, so all are dropped.
+    securityContext:
+      runAsUser: 0
+      runAsNonRoot: false
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop:
+          - ALL
+      seccompProfile:
+        type: RuntimeDefault
   # -- Resources for the DO plugin container.
   resources:
     requests:
@@ -164,10 +219,33 @@ node:
   kubeletDir: /var/lib/kubelet
   # -- Logging verbosity.
   logVerbosity: 5
+  # -- Extra flags for the DO plugin on the node, appended after the chart's
+  # (e.g. `--validate-attachment=true`, `--device-wait-timeout=60s`).
+  extraArgs: []
+  # -- Security context of the DO plugin on the node. `privileged` is
+  # required: it formats, mounts and unmounts block devices on the host.
+  pluginSecurityContext:
+    privileged: true
+    capabilities:
+      add: ["SYS_ADMIN"]
+    allowPrivilegeEscalation: true
+  # -- Security context of the node-driver-registrar sidecar. It stays root
+  # (the image's user) because it connects to the plugin's root-owned socket
+  # and writes the registration socket into the kubelet's root-owned
+  # `plugins_registry` directory; as owner it needs no capability for either.
+  registrarSecurityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
 
 snapshotController:
-  # -- Deploy the external snapshot-controller. Disable when the cluster
-  # already runs one (e.g. installed by another CSI driver).
+  # -- Deploy the external snapshot-controller. It is a cluster singleton:
+  # disable it when the cluster already runs one (e.g. from upcloud-csi, a
+  # distribution add-on or a standalone external-snapshotter install).
   enabled: true
   # -- Replicas for the snapshot-controller StatefulSet.
   replicas: 1
@@ -189,6 +267,21 @@ snapshotController:
       memory: 128Mi
   # -- Logging verbosity.
   logVerbosity: 5
+  # -- Pod-level security context.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  # -- Container-level security context.
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    runAsNonRoot: true
+    capabilities:
+      drop:
+        - ALL
 
 rbac:
   # -- Render the upstream ClusterRoles/Bindings for the controller sidecars,

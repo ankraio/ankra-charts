@@ -49,6 +49,10 @@ spec:
         - name: automount-udev-deleter
           image: {{ include "digitalocean-csi.image" (dict "image" .Values.images.automountUdevDeleter "context" .) }}
           imagePullPolicy: {{ .Values.images.automountUdevDeleter.pullPolicy }}
+          {{- with .Values.node.automountUdevDeleter.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           args:
             - "rm"
             - "-f"
@@ -61,6 +65,10 @@ spec:
         - name: csi-node-driver-registrar
           image: {{ include "digitalocean-csi.image" (dict "image" .Values.images.nodeDriverRegistrar "context" .) }}
           imagePullPolicy: {{ .Values.images.nodeDriverRegistrar.pullPolicy }}
+          {{- with .Values.node.registrarSecurityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           args:
             - "--v={{ .Values.node.logVerbosity }}"
             - "--csi-address=$(ADDRESS)"
@@ -87,16 +95,16 @@ spec:
           args:
             - "--endpoint=$(CSI_ENDPOINT)"
             - "--url=$(DIGITALOCEAN_API_URL)"
+            {{- range .Values.node.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
           env:
             - name: CSI_ENDPOINT
               value: unix:///csi/csi.sock
             - name: DIGITALOCEAN_API_URL
               value: {{ .Values.apiURL }}
           securityContext:
-            privileged: true
-            capabilities:
-              add: ["SYS_ADMIN"]
-            allowPrivilegeEscalation: true
+            {{- toYaml .Values.node.pluginSecurityContext | nindent 12 }}
           resources:
             {{- toYaml .Values.node.resources | nindent 12 }}
           volumeMounts:
