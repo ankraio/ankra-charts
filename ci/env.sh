@@ -20,9 +20,18 @@ export HELM_PLUGINS="${CI_TOOLS}/helm/plugins"
 export TRIVY_CACHE_DIR="${CI_SCRATCH}/trivy-cache"
 
 # The checkout belongs to another user than the one a step runs as, so git
-# refuses to work in it until the directory is marked safe.
-if [[ -n "${ANKRA_STEP_ID:-}" ]] && ! git config --global --get-all safe.directory 2> /dev/null | grep -qx '\*'; then
-  git config --global --add safe.directory '*'
+# refuses to work in it until the directory is marked safe. Only this checkout
+# is marked, not every directory ('*'): a repository planted elsewhere on the
+# shared workspace must not get its hooks and config trusted too.
+# Both the path as written and its resolved form, in case the workspace mount
+# is reached through a symlink.
+if [[ -n "${ANKRA_STEP_ID:-}" ]]; then
+  for ci_safe_directory in "${CI_REPOSITORY_ROOT}" "$(cd "${CI_REPOSITORY_ROOT}" && pwd -P)"; do
+    if ! git config --global --get-all safe.directory 2> /dev/null | grep -qxF "${ci_safe_directory}"; then
+      git config --global --add safe.directory "${ci_safe_directory}"
+    fi
+  done
+  unset ci_safe_directory
 fi
 
 cd "${CI_REPOSITORY_ROOT}" || exit 1

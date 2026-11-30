@@ -6,7 +6,8 @@
 # helm-unittest, hardening guardrails, Trivy misconfiguration scan, pinned
 # image digest) and the server-side install matrix on kube-apiserver 1.27 to 1.36
 # (ci/dry-run.sh). A chart's gate runs only when the chart, the shared
-# scripts or this pipeline changed.
+# scripts or this pipeline changed. A pull request also has to raise the
+# version of every chart it changes (ci/version-bump-check.sh).
 #
 # Scheduled runs (rows created with `ankra pipeline schedules create`, each
 # passing task=<name>; the on.schedule block below documents them):
@@ -164,6 +165,18 @@ stages:
         - "manual"
     run: |-
       bash ci/secret-scan.sh
+
+  # A pull request that changes a chart must raise its Chart.yaml version:
+  # published versions are immutable (ci/version-bump-check.sh).
+  - name: "version-bump-check"
+    kind: "run"
+    needs:
+      - "tools"
+    when:
+      events:
+        - "pull_request"
+    run: |-
+      bash ci/version-bump-check.sh
 
   - name: "secret-scan-weekly"
     kind: "run"
