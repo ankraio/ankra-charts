@@ -4,6 +4,63 @@ entries:
   - annotations:
       artifacthub.io/category: networking
       artifacthub.io/changes: |
+        - kind: security
+          description: "The ClusterRole no longer grants serviceaccounts create/get or serviceaccounts/token create. The controller never used them (it runs without --use-service-account-credentials), and they let it mint a token for any ServiceAccount. extraArgs that turn --use-service-account-credentials on are refused."
+        - kind: added
+          description: "values.schema.json types every value the chart reads; unknown keys are still accepted."
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: ankra-cloud-ccm
+          image: share.ankra.cloud/library/ankra-cloud-ccm:v0.1.1
+          platforms:
+            - linux/amd64
+            - linux/arm64
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Source
+          url: https://github.com/ankraio/ankra-cloud-ccm
+        - name: Documentation
+          url: https://cloud.ankra.app/docs/kubernetes-ccm
+        - name: Helm repo (helm repo add)
+          url: https://ankraio.github.io/ankra-charts
+      artifacthub.io/maintainers: |
+        - name: Ankra AB
+          email: admin@ankra.io
+      artifacthub.io/operator: "false"
+      artifacthub.io/prerelease: "false"
+      artifacthub.io/recommendations: |
+        - url: https://artifacthub.io/packages/helm/ankra-charts/ankra-cloud-csi
+      category: Networking
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: v0.1.1
+    created: "2026-11-30T13:52:15.410076183Z"
+    description: Kubernetes cloud controller manager for Ankra Cloud (node initialisation
+      and Services of type LoadBalancer).
+    digest: 92e03b81a12668616d48ed552ab0b1ed8f4311398ffc6f659c82e3f404522c0d
+    home: https://github.com/ankraio/ankra-cloud-ccm
+    icon: https://ankra.io/images/apple-touch-icon.png
+    keywords:
+    - ankra
+    - ankra-cloud
+    - cloud-controller-manager
+    - ccm
+    - load-balancer
+    kubeVersion: '>=1.29.0-0'
+    maintainers:
+    - email: admin@ankra.io
+      name: Ankra AB
+      url: https://ankra.io
+    name: ankra-cloud-ccm
+    sources:
+    - https://github.com/ankraio/ankra-cloud-ccm
+    type: application
+    urls:
+    - https://ankraio.github.io/ankra-charts/ankra-cloud-ccm-0.1.2.tgz
+    version: 0.1.2
+  - annotations:
+      artifacthub.io/category: networking
+      artifacthub.io/changes: |
         - kind: fixed
           description: "Services of type LoadBalancer no longer stay pending on a get_zone_capabilities decode error: the zone's stage is read as the number the API sends."
         - kind: fixed
@@ -3722,4 +3779,4 @@ entries:
     urls:
     - https://ankraio.github.io/ankra-charts/upcloud-csi-0.3.0.tgz
     version: 0.3.0
-generated: "2026-11-30T12:18:22.608720277Z"
+generated: "2026-11-30T13:52:15.409268237Z"
