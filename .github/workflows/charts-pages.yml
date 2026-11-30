@@ -5,9 +5,23 @@ name: charts-pages
 # ArtifactHub can index the repo and auto-track new versions.
 #
 # Hand-rolled (rather than helm/chart-releaser-action) because the charts live
-# at the repo root rather than under a single `charts/` directory. Idempotent:
-# re-running with an already-published chart+version is a no-op. Chart
+# at the repo root rather than under a single `charts/` directory. Chart
 # directories are discovered automatically via scripts/discover-charts.sh.
+#
+# Published versions are immutable. A run packages, signs and indexes ONLY the
+# chart versions that are not on gh-pages yet; an existing <chart>-<version>.tgz
+# or .cosign.bundle is never overwritten, and existing index.yaml entries keep
+# their digest and created date (the new packages are indexed on their own and
+# merged into the existing index). A chart whose version is already published
+# but whose source no longer matches the published package gets a ::warning::
+# and is left alone: bump version: in its Chart.yaml to release the change.
+# A run with nothing new to publish commits nothing.
+#
+# Each new package is signed with keyless cosign. The certificate identity is
+# this workflow on main:
+#   https://github.com/ankraio/ankra-charts/.github/workflows/charts-pages.yml@refs/heads/main
+#
+# Third-party actions are pinned by commit SHA - a tag can be moved.
 
 on:
   push:
@@ -31,24 +45,38 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  # Keyless cosign signing of the published packages needs a workload identity
-  # token, so HTTP repo consumers can verify a .tgz the same way OCI users can.
-  id-token: write
+  contents: read
 
 env:
   PAGES_URL: https://ankraio.github.io/ankra-charts
   ARTIFACTHUB_ORG: ankra
   ARTIFACTHUB_REPO_NAME: ankra-charts
   ARTIFACTHUB_REPO_DISPLAY_NAME: Ankra Charts
+  HELM_VERSION: v3.22.1
+  COSIGN_VERSION: v2.6.5
+  # The exact certificate identity every Pages package is signed with. A
+  # dispatch from any other ref is refused below, so nothing signed by a
+  # branch build can ever verify against this.
+  SIGNING_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/charts-pages.yml@refs/heads/main
+  OIDC_ISSUER: https://token.actions.githubusercontent.com
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Only main publishes: a workflow_dispatch from a branch must not push to
+    # gh-pages or sign with a branch identity.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      # Push the gh-pages branch.
+      contents: write
+      # Keyless cosign signing of the published packages needs a workload
+      # identity token, so HTTP repo consumers can verify a .tgz the same way
+      # OCI users can.
+      id-token: write
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Discover chart directories
         id: charts
@@ -67,55 +95,170 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Checkout gh-pages
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: gh-pages
           path: gh-pages
 
       - name: Set up Helm
-        uses: azure/setup-helm@v4
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.14.0
+          version: ${{ env.HELM_VERSION }}
 
-      - name: Lint and package charts
+      # Decide, per chart, whether its current version is new. Only new
+      # versions are linted, packaged and staged in .cr-new/; everything that
+      # is already on gh-pages is skipped and listed in the log.
+      - name: Package new chart versions only
+        id: plan
+        env:
+          CHARTS: ${{ steps.charts.outputs.charts }}
         run: |
           set -euo pipefail
-          mkdir -p .cr-packages
+          command -v yq >/dev/null || { echo "::error::yq is not on the runner"; exit 1; }
+          rm -rf .cr-new .cr-check
+          mkdir -p .cr-new .cr-check
+
+          in_index() {
+            [[ -f gh-pages/index.yaml ]] || return 1
+            NAME="$1" VERSION="$2" yq -e \
+              '.entries[strenv(NAME)][] | select(.version == strenv(VERSION))' \
+              gh-pages/index.yaml > /dev/null 2>&1
+          }
+
+          # The published .tgz is helm-package output, which is not
+          # byte-reproducible, so compare contents: Chart.yaml through
+          # `helm show chart` (same serializer for both) and every other file
+          # byte for byte.
+          same_as_published() {
+            local chart="$1" published="$2" scratch="$3" fresh
+            mkdir -p "${scratch}/pkg" "${scratch}/published" "${scratch}/fresh"
+            helm package "${chart}" --destination "${scratch}/pkg" > /dev/null
+            fresh="$(find "${scratch}/pkg" -name '*.tgz' | head -1)"
+            tar -xzf "${published}" -C "${scratch}/published"
+            tar -xzf "${fresh}" -C "${scratch}/fresh"
+            diff -q <(helm show chart "${published}") <(helm show chart "${fresh}") > /dev/null || return 1
+            diff -rq -x Chart.yaml "${scratch}/published" "${scratch}/fresh" > /dev/null || return 1
+          }
+
+          lint() {
+            case "$1" in
+              upcloud-ccm)
+                helm lint "$1" \
+                  --set ccmConfig.clusterID=ci \
+                  --set credentials.username=ci \
+                  --set credentials.password=ci
+                ;;
+              psono)
+                helm lint "$1" \
+                  --set base_url=https://psono.example.com \
+                  --set domain=example.com
+                ;;
+              claude-code-openai-wrapper)
+                helm lint "$1" --set secrets.existingSecret=ci-placeholder
+                ;;
+              *)
+                helm lint "$1"
+                ;;
+            esac
+          }
+
+          skipped=()
+          new=()
           while IFS= read -r chart; do
             [[ -n "${chart}" ]] || continue
-            if [[ "${chart}" == "upcloud-ccm" ]]; then
-              helm lint "${chart}" \
-                --set ccmConfig.clusterID=ci \
-                --set credentials.username=ci \
-                --set credentials.password=ci
-            else
-              helm lint "${chart}"
+            name="$(grep -E '^name:' "${chart}/Chart.yaml" | awk '{print $2}' | tr -d '"')"
+            version="$(grep -E '^version:' "${chart}/Chart.yaml" | awk '{print $2}' | tr -d '"')"
+            published="gh-pages/${name}-${version}.tgz"
+
+            if [[ -f "${published}" ]]; then
+              if ! in_index "${name}" "${version}"; then
+                echo "::warning::${name}-${version}.tgz is on gh-pages but not in index.yaml; leaving the file as it is"
+              fi
+              if ! same_as_published "${chart}" "${published}" ".cr-check/${name}"; then
+                echo "::warning title=${name} ${version} changed without a version bump::${chart}/ no longer matches the published ${name}-${version}.tgz. Published versions are immutable, so the change is NOT published. Bump version: in ${chart}/Chart.yaml to release it."
+              fi
+              if [[ ! -f "${published}.cosign.bundle" ]]; then
+                echo "::notice::${name}-${version}.tgz was published before Pages signing and has no cosign bundle; it is not re-signed"
+              fi
+              skipped+=("${name}-${version}")
+              continue
             fi
-            helm package "${chart}" --destination .cr-packages
-          done <<< "${{ steps.charts.outputs.charts }}"
+
+            if in_index "${name}" "${version}"; then
+              echo "::warning::${name} ${version} is in index.yaml but its .tgz is missing from gh-pages; publishing it again"
+            fi
+            lint "${chart}"
+            helm package "${chart}" --destination .cr-new
+            new+=("${name}-${version}")
+          done <<< "${CHARTS}"
+
+          echo "Already published, skipped (${#skipped[@]}): ${skipped[*]:-none}"
+          echo "New, to publish (${#new[@]}): ${new[*]:-none}"
+          if [[ "${#new[@]}" -gt 0 ]]; then
+            echo "has_new=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_new=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "skipped=${skipped[*]:-}"
+            echo "new=${new[*]:-}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Install cosign
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        if: steps.plan.outputs.has_new == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # Kept on cosign v2 so the bundle format matches every bundle
+          # already published; moving to cosign v3 is a separate change.
+          cosign-release: ${{ env.COSIGN_VERSION }}
 
-      - name: Sign the packages
+      - name: Sign the new packages
+        if: steps.plan.outputs.has_new == 'true'
         env:
           COSIGN_YES: "true"
         run: |
           set -euo pipefail
-          for package in .cr-packages/*.tgz; do
+          for package in .cr-new/*.tgz; do
             cosign sign-blob "${package}" --bundle "${package}.cosign.bundle"
             cosign verify-blob "${package}" \
               --bundle "${package}.cosign.bundle" \
-              --certificate-identity-regexp "^https://github\.com/${{ github.repository }}/" \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com
+              --certificate-identity "${SIGNING_IDENTITY}" \
+              --certificate-oidc-issuer "${OIDC_ISSUER}"
           done
 
-      - name: Update the Pages Helm repo index
+      # The new packages are indexed on their own and merged INTO the existing
+      # index: `helm repo index --merge` keeps an existing entry only when the
+      # indexed directory has no package for that version, so indexing
+      # gh-pages/ itself would recompute every entry.
+      - name: Add the new packages to the Pages Helm repo
+        if: steps.plan.outputs.has_new == 'true'
         run: |
           set -euo pipefail
-          cp -f .cr-packages/*.tgz gh-pages/
-          cp -f .cr-packages/*.cosign.bundle gh-pages/
-          helm repo index gh-pages --url "${PAGES_URL}" --merge gh-pages/index.yaml
+          for file in .cr-new/*.tgz .cr-new/*.cosign.bundle; do
+            target="gh-pages/$(basename "${file}")"
+            if [[ -e "${target}" ]]; then
+              echo "::error::${target} already exists; refusing to overwrite a published file"
+              exit 1
+            fi
+          done
+          if [[ -f gh-pages/index.yaml ]]; then
+            helm repo index .cr-new --url "${PAGES_URL}" --merge gh-pages/index.yaml
+          else
+            helm repo index .cr-new --url "${PAGES_URL}"
+          fi
+          # Every entry that was already in the index must come out unchanged.
+          if [[ -f gh-pages/index.yaml ]]; then
+            entries='[.entries[][] | {name, version, digest, created}]'
+            before="$(yq -o=json '.' gh-pages/index.yaml | jq -c "${entries}")"
+            after="$(yq -o=json '.' .cr-new/index.yaml | jq -c "${entries}")"
+            changed="$(jq -cn --argjson before "${before}" --argjson after "${after}" '$before - $after')"
+            if [[ "${changed}" != "[]" ]]; then
+              echo "::error::the merged index changed or dropped existing entries: ${changed}"
+              exit 1
+            fi
+          fi
+          cp -n .cr-new/*.tgz .cr-new/*.cosign.bundle gh-pages/
+          cp .cr-new/index.yaml gh-pages/index.yaml
 
       - name: Ensure ArtifactHub metadata file exists
         run: |
@@ -154,8 +297,9 @@ jobs:
           cd gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git diff --quiet --exit-code; then
-            echo "No chart index changes to publish."
+          # status, not diff: new packages are untracked files.
+          if [[ -z "$(git status --porcelain)" ]]; then
+            echo "Nothing new to publish; gh-pages is unchanged."
             exit 0
           fi
           git add -A
@@ -177,6 +321,9 @@ jobs:
 
       - name: Summary
         if: always()
+        env:
+          NEW_VERSIONS: ${{ steps.plan.outputs.new }}
+          SKIPPED_VERSIONS: ${{ steps.plan.outputs.skipped }}
         run: |
           {
             echo "### Helm repo (GitHub Pages)"
@@ -187,13 +334,17 @@ jobs:
             echo "helm search repo ankra"
             echo '```'
             echo
+            echo "Published this run: ${NEW_VERSIONS:-nothing new}"
+            echo
+            echo "Already published, left untouched: ${SKIPPED_VERSIONS:-none}"
+            echo
             echo "Each package is published with a cosign bundle next to it:"
             echo
             echo '```bash'
             echo "cosign verify-blob <chart>-<version>.tgz \\"
             echo "  --bundle <chart>-<version>.tgz.cosign.bundle \\"
-            echo "  --certificate-identity-regexp '^https://github\.com/${{ github.repository }}/' \\"
-            echo "  --certificate-oidc-issuer https://token.actions.githubusercontent.com"
+            echo "  --certificate-identity ${SIGNING_IDENTITY} \\"
+            echo "  --certificate-oidc-issuer ${OIDC_ISSUER}"
             echo '```'
             echo
             echo "### Artifact Hub"
