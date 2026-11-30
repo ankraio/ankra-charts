@@ -106,6 +106,38 @@ tests:
       - hasDocuments:
           count: 9
 
+  - it: does not aggregate the tunnel ClusterRoles into view/edit/admin by default
+    template: templates/rbac-aggregate.yaml
+    asserts:
+      - notExists:
+          path: metadata.labels["rbac.authorization.k8s.io/aggregate-to-view"]
+      - notExists:
+          path: metadata.labels["rbac.authorization.k8s.io/aggregate-to-edit"]
+      - notExists:
+          path: metadata.labels["rbac.authorization.k8s.io/aggregate-to-admin"]
+
+  - it: aggregates them only with rbac.aggregateToDefaultRoles=true
+    template: templates/rbac-aggregate.yaml
+    set:
+      rbac.aggregateToDefaultRoles: true
+    asserts:
+      - documentIndex: 0
+        equal:
+          path: metadata.labels["rbac.authorization.k8s.io/aggregate-to-view"]
+          value: "true"
+      - documentIndex: 1
+        equal:
+          path: metadata.labels["rbac.authorization.k8s.io/aggregate-to-edit"]
+          value: "true"
+      - documentIndex: 2
+        equal:
+          path: metadata.labels["rbac.authorization.k8s.io/aggregate-to-admin"]
+          value: "true"
+      - documentIndex: 1
+        equal:
+          path: metadata.name
+          value: ut-cloudflare-operator-tunnels-editor
+
   - it: omits aggregate ClusterRoles when rbac.aggregateClusterRoles=false
     template: templates/rbac-aggregate.yaml
     set:
