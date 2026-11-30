@@ -43,10 +43,11 @@ keywords = ["://"]
 [allowlist]
 description = "Literal CI placeholder credentials, matched against the detected secret only."
 # The placeholder values wired into the helm lint/template steps and the CI
-# dry runs (Makefile, ci/, workflows). Never real secrets. Anchored to the
-# end of the secret (a bare value or KEY=value), so a real secret that merely
-# contains one still fires.
+# dry runs (Makefile, ci/, tests/). Never real secrets. The placeholder must
+# start the value (bare, or after KEY= / KEY: ) and may only be followed by
+# hex groups (ci-placeholder-0123456789abcdef-0123, for a value with a
+# minimum length), so a real secret that merely contains one still fires.
 regexTarget = "secret"
 regexes = [
-  '''(^|=)ci-(test|token|account|origin-token|placeholder)$''',
+  '''(^|[=:\s"'])ci-(test|token|account|origin-token|placeholder)(-[0-9a-f]+)*["']?$''',
 ]
