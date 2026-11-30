@@ -376,7 +376,9 @@ fetch_release_asset() {
         log "WARN: ${repo} publishes no checksum for ${asset}; recording sha256 ${actual}"
         report "| \`${asset}\` | \`${actual}\` | none published upstream - review |"
     else
-        report "| \`${asset}\` | \`${actual}\` | $(IFS=,; echo "${verified[*]}" | sed 's/,/, /g') |"
+        local verified_by
+        verified_by=$(IFS=,; echo "${verified[*]}")
+        report "| \`${asset}\` | \`${actual}\` | ${verified_by//,/, } |"
     fi
 }
 
