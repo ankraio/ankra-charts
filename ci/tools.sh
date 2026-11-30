@@ -83,7 +83,10 @@ mkdir -p "${CI_TOOLS}/bin" "${download_directory}" "${HELM_PLUGINS}"
 # fetch <url> <file> <algorithm> <expected digest>
 fetch() {
   local url="$1" file="$2" algorithm="$3" expected="$4"
-  curl -fsSL --retry 3 --retry-delay 2 -o "${file}" "${url}"
+  if ! curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors -o "${file}" "${url}"; then
+    echo "tools: could not download ${url}" >&2
+    exit 1
+  fi
   if ! printf '%s  %s\n' "${expected}" "${file}" | "${algorithm}sum" --check --quiet -; then
     echo "tools: ${url} does not match its pinned ${algorithm} digest" >&2
     exit 1
