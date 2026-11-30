@@ -38,3 +38,13 @@ tests:
     asserts:
       - hasDocuments:
           count: 6
+
+  - it: lets external-provisioner keep its finalizer on a VolumeSnapshot a volume is restored from
+    documentIndex: 2
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["snapshot.storage.k8s.io"]
+            resources: ["volumesnapshots"]
+            verbs: ["get", "list", "watch", "update"]
