@@ -179,7 +179,8 @@ else
     --set secrets.existingSecret=isms-credentials > /dev/null
   helm install isms-ingress isms-builder --namespace isms-ci --dry-run=server \
     --set secrets.existingSecret=isms-credentials \
-    --set ingress.enabled=true --set ingress.className=traefik > /dev/null
+    --set ingress.enabled=true --set ingress.className=traefik \
+    --set 'ingress.tls[0].secretName=isms-tls' --set 'ingress.tls[0].hosts[0]=isms.local' > /dev/null
   helm install isms-postgres isms-builder --namespace isms-ci --dry-run=server \
     --values isms-builder/values-examples/postgres.yaml > /dev/null
 
