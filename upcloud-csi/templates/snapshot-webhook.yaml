@@ -1,6 +1,6 @@
 {{- if .Values.snapshotWebhook.enabled -}}
 {{/*
-Snapshot validation webhook - vendored from UpCloud CSI v1.5.1
+Snapshot validation webhook - vendored from UpCloud CSI v1.5.2
 snapshot-webhook-upcloud-csi.yaml. Deprecated: since external-snapshotter
 v8.0 the snapshot CRDs validate VolumeSnapshots and VolumeSnapshotContents
 with CEL rules, and the webhook only checks that each driver has at most one
@@ -41,6 +41,21 @@ webhooks:
     sideEffects: None
     failurePolicy: {{ .Values.snapshotWebhook.failurePolicy }}
     timeoutSeconds: {{ .Values.snapshotWebhook.timeoutSeconds }}
+{{- if .Values.serviceAccount.create }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.serviceAccount.snapshotWebhookName | default "csi-upcloud-snapshot-webhook-sa" }}
+  namespace: {{ include "upcloud-csi.namespace" . }}
+  labels:
+    {{- include "upcloud-csi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: snapshot-validation
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
@@ -61,7 +76,7 @@ metadata:
     {{- include "upcloud-csi.labels" . | nindent 4 }}
 subjects:
   - kind: ServiceAccount
-    name: {{ .Values.serviceAccount.controllerName }}
+    name: {{ .Values.serviceAccount.snapshotWebhookName | default "csi-upcloud-snapshot-webhook-sa" }}
     namespace: {{ include "upcloud-csi.namespace" . }}
 roleRef:
   kind: ClusterRole
@@ -87,7 +102,7 @@ spec:
         {{- include "upcloud-csi.snapshotWebhookSelectorLabels" . | nindent 8 }}
     spec:
       {{- include "upcloud-csi.imagePullSecrets" . | nindent 6 }}
-      serviceAccountName: {{ .Values.serviceAccount.controllerName }}
+      serviceAccountName: {{ .Values.serviceAccount.snapshotWebhookName | default "csi-upcloud-snapshot-webhook-sa" }}
       automountServiceAccountToken: true
       securityContext:
         {{- toYaml .Values.snapshotWebhook.podSecurityContext | nindent 8 }}

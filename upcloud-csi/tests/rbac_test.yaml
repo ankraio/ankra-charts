@@ -7,7 +7,7 @@ release:
 
 tests:
   - it: lets csi-snapshotter v8 patch VolumeSnapshotContent status
-    documentIndex: 8
+    documentIndex: 9
     asserts:
       - isKind:
           of: ClusterRole
@@ -34,7 +34,7 @@ tests:
             verbs: ["get", "list", "watch"]
 
   - it: lets snapshot-controller v8 patch VolumeSnapshots and their status
-    documentIndex: 14
+    documentIndex: 15
     asserts:
       - isKind:
           of: ClusterRole
@@ -61,7 +61,7 @@ tests:
             verbs: ["patch"]
 
   - it: lets external-provisioner v6 patch PersistentVolumes
-    documentIndex: 4
+    documentIndex: 5
     asserts:
       - isKind:
           of: ClusterRole
@@ -76,7 +76,7 @@ tests:
             verbs: ["get", "list", "watch", "create", "patch", "delete"]
 
   - it: lets external-provisioner v6.4 read VolumeAttachments and VolumeAttributesClasses
-    documentIndex: 4
+    documentIndex: 5
     asserts:
       - equal:
           path: metadata.name
@@ -95,7 +95,7 @@ tests:
             verbs: ["get", "list", "watch"]
 
   - it: lets external-resizer v2 read VolumeAttributesClasses
-    documentIndex: 12
+    documentIndex: 13
     asserts:
       - isKind:
           of: ClusterRole
@@ -108,3 +108,103 @@ tests:
             apiGroups: ["storage.k8s.io"]
             resources: ["volumeattributesclasses"]
             verbs: ["get", "list", "watch"]
+
+  # Document order (raw file order, snapshotController.enabled=true):
+  # 0 controller SA, 1 node SA, 2 snapshot-controller SA,
+  # 3/4 node-driver-registrar CR/CRB, 5/6 provisioner CR/CRB,
+  # 7/8 attacher CR/CRB, 9/10 snapshotter CR/CRB, 11/12 provisioner-cfg
+  # Role/RB, 13/14 resizer CR/CRB, 15/16 snapshot-controller CR/CRB,
+  # 17/18 snapshot-controller leader-election Role/RB.
+  - it: gives provisioner and snapshotter no Secret access by default
+    asserts:
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "list"]
+        documentIndex: 5
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "list"]
+        documentIndex: 9
+
+  - it: grants Secret get/list to provisioner and snapshotter when rbac.secretParameters=true
+    set:
+      rbac.secretParameters: true
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "list"]
+        documentIndex: 5
+      - contains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+            verbs: ["get", "list"]
+        documentIndex: 9
+
+  - it: refuses a class secret parameter without rbac.secretParameters
+    set:
+      storageClasses.maxiops.extraParameters:
+        csi.storage.k8s.io/provisioner-secret-name: upcloud-csi-secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "rbac.secretParameters"
+
+  - it: refuses a VolumeSnapshotClass secret parameter without rbac.secretParameters
+    set:
+      snapshotClasses.delete.parameters:
+        csi.storage.k8s.io/snapshotter-secret-name: upcloud-csi-secret
+    asserts:
+      - failedTemplate:
+          errorPattern: "rbac.secretParameters"
+
+  - it: renders a class secret parameter with rbac.secretParameters=true
+    set:
+      rbac.secretParameters: true
+      storageClasses.maxiops.extraParameters:
+        csi.storage.k8s.io/provisioner-secret-name: upcloud-csi-secret
+    asserts:
+      - notFailedTemplate: {}
+
+  - it: runs the snapshot-controller as its own ServiceAccount
+    asserts:
+      - isKind:
+          of: ServiceAccount
+        documentIndex: 2
+      - equal:
+          path: metadata.name
+          value: csi-upcloud-snapshot-controller-sa
+        documentIndex: 2
+      - equal:
+          path: subjects[0].name
+          value: csi-upcloud-snapshot-controller-sa
+        documentIndex: 16
+      - equal:
+          path: subjects[0].name
+          value: csi-upcloud-snapshot-controller-sa
+        documentIndex: 18
+
+  - it: no longer binds the snapshot-controller role to the controller ServiceAccount
+    asserts:
+      - notEqual:
+          path: subjects[0].name
+          value: csi-upcloud-controller-sa
+        documentIndex: 16
+
+  - it: renders no snapshot-controller ServiceAccount when the snapshot-controller is disabled
+    set:
+      snapshotController.enabled: false
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ut-upcloud-csi-node-driver-registrar
+        documentIndex: 2
