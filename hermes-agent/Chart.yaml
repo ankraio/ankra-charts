@@ -2,8 +2,8 @@ apiVersion: v2
 name: hermes-agent
 description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root, egress-restricted by default, with managed-secret and supply-chain guardrails.
 type: application
-version: 0.3.1
-appVersion: "v2026.8.27"
+version: 0.4.0
+appVersion: "v0.23.5"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
@@ -52,13 +52,19 @@ annotations:
     url: https://github.com/ankraio/ankra-charts#verifying-a-published-chart
   artifacthub.io/images: |
     - name: hermes-agent
-      image: docker.io/nousresearch/hermes-agent:v2026.8.27@sha256:e0df6adebddf29b91112aefc999d4aaf6846c9eb544faca5672a16a13590ff79
+      image: docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
   artifacthub.io/changes: |
-    - kind: added
-      description: "Several model endpoints at once: config.values.providers declares named OpenAI-compatible endpoints with their own key_env, model.provider picks the main one, /model switches between them, and config.values.fallback_providers is the failover chain Hermes moves to on 429/5xx/401/404 without losing the conversation. values-examples/multi-provider.yaml shows Salad plus an in-cluster Claude Code wrapper side by side."
+    - kind: changed
+      description: "Hermes v0.23.5 (from v2026.8.27), pinned by multi-arch index digest. The bundled Chromium gets --no-sandbox via config.values.browser.chromium_args, boot-time plugin installs stay off (HERMES_DISABLE_LAZY_INSTALLS=1 unless lazyInstalls.enabled or camofox.enabled), the CDP sidecar is wired with BROWSER_CDP_URL, and the removed security.tirith_* keys are gone."
+    - kind: fixed
+      description: "mcp.servers is merged into config.yaml as mcp_servers, the only place Hermes reads MCP servers; the mcp.json that 0.3.x wrote was never read."
     - kind: security
-      description: "An inline api_key on the main model, a named provider or a fallback entry is refused unless hardening.allowInlineSecrets=true."
-    - kind: fixed
-      description: "A model endpoint on a .svc, .cluster.local, loopback or RFC1918 address is refused at render time unless networkPolicy.egress.extra carries a rule for it: the default egress excludes private networks, so such a deployment came up green and then had every model call dropped by its own policy."
-    - kind: fixed
-      description: "A key_env nothing in the release puts on the pod, a fallback entry missing provider or model, and a model.base_url contradicting a named model.provider are refused at render time instead of being silently ignored by Hermes."
+      description: "config.yaml and SOUL.md (config.raw, MCP headers and env) ship in a Secret instead of a ConfigMap; bootstrap.existingSecret supplies them from a Secret you manage."
+    - kind: security
+      description: "The RBAC guard refuses secrets, pods/exec, pods/attach, pods/portforward, pods/ephemeralcontainers, serviceaccounts/token, nodes/proxy, the escalate/bind/impersonate verbs, resource wildcards and clusterWide unless waived."
+    - kind: security
+      description: "npm.packages and npx/bunx/pnpx/uvx MCP servers must name exact versions (no @latest) unless hardening.allowUnpinnedPackages; an Ingress without TLS is refused unless hardening.allowIngressWithoutTls."
+    - kind: changed
+      description: "Browser sidecar chromedp/headless-shell refreshed to Chromium 159.0.8154.34; Camofox sidecar targets v1.19.0 and runs as non-root uid 1000."
+    - kind: removed
+      description: "Operator mode (HermesTenant CRD and resources) is removed: no controller ever reconciled it. operator.enabled=true is refused; Helm leaves an installed CRD in place."

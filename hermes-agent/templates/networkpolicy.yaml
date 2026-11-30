@@ -1,4 +1,3 @@
-{{- if not .Values.operator.enabled }}
 {{- if or .Values.networkPolicy.enabled .Values.tenantIsolation.enabled }}
 {{- $servicePorts := include "hermes-agent.servicePorts" . | fromJsonArray -}}
 {{- $egressValues := .Values.networkPolicy.egress -}}
@@ -79,5 +78,4 @@ spec:
   egress:
     {{- toYaml $egressRules | nindent 4 }}
   {{- end }}
-{{- end }}
 {{- end }}

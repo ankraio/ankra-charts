@@ -33,7 +33,9 @@ mcp:
       command: npx
       args:
         - "-y"
-        - "@playwright/mcp@latest"
+        # Exact versions only: the chart refuses @latest and bare names
+        # (hardening.allowUnpinnedPackages).
+        - "@playwright/mcp@0.0.86"
         - "--browser=firefox"
         - "--isolated"
       env:
@@ -45,4 +47,4 @@ mcp:
 npm:
   enabled: true
   packages:
-    - camoufox
+    - camoufox@0.5.9

@@ -1,7 +1,7 @@
 suite: deployment
 templates:
   - templates/deployment.yaml
-  - templates/configmap.yaml
+  - templates/bootstrap-secret.yaml
   - templates/secret.yaml
   - templates/pvc.yaml
 release:
@@ -13,10 +13,10 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: docker.io/nousresearch/hermes-agent:v2026.8.27@sha256:e0df6adebddf29b91112aefc999d4aaf6846c9eb544faca5672a16a13590ff79
+          value: docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
       - equal:
           path: spec.template.spec.initContainers[0].image
-          value: docker.io/nousresearch/hermes-agent:v2026.8.27@sha256:e0df6adebddf29b91112aefc999d4aaf6846c9eb544faca5672a16a13590ff79
+          value: docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
 
   - it: honours a private registry mirror
     template: templates/deployment.yaml
@@ -211,7 +211,7 @@ tests:
       secrets.existingSecret: hermes-credentials
       npm.enabled: true
       npm.packages:
-        - "@modelcontextprotocol/server-filesystem"
+        - "@modelcontextprotocol/server-filesystem@2026.1.14"
     asserts:
       - equal:
           path: spec.template.spec.initContainers[1].name
@@ -223,15 +223,13 @@ tests:
           path: spec.template.spec.initContainers[1].args[0]
           pattern: --registry "https://registry\.npmjs\.org"
 
-  - it: renders nothing in operator mode
+  - it: refuses operator mode, which was removed in 0.4.0
     template: templates/deployment.yaml
     set:
       operator.enabled: true
-      operator.tenants:
-        - name: tenant-a
     asserts:
-      - hasDocuments:
-          count: 0
+      - failedTemplate:
+          errorPattern: "operator.enabled=true is no longer supported"
 
   - it: keeps the data volume when the release is uninstalled
     template: templates/pvc.yaml
@@ -260,3 +258,35 @@ tests:
       - equal:
           path: metadata.annotations["example.com/team"]
           value: platform
+
+  - it: fetches no plugins or dependencies at boot by default
+    template: templates/deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HERMES_DISABLE_LAZY_INSTALLS
+            value: "1"
+
+  - it: allows boot-time installs when asked
+    template: templates/deployment.yaml
+    set:
+      lazyInstalls.enabled: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HERMES_DISABLE_LAZY_INSTALLS
+            value: "1"
+
+  - it: allows boot-time installs for Camofox, whose support is a catalog plugin
+    template: templates/deployment.yaml
+    set:
+      camofox.enabled: true
+      camofox.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: HERMES_DISABLE_LAZY_INSTALLS
+            value: "1"

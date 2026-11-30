@@ -1,7 +1,7 @@
 suite: camofox
 templates:
   - templates/deployment.yaml
-  - templates/configmap.yaml
+  - templates/bootstrap-secret.yaml
   - templates/secret.yaml
   - templates/pvc.yaml
   - templates/validate.yaml
@@ -46,7 +46,7 @@ tests:
             value: http://localhost:9377
       - equal:
           path: spec.template.spec.containers[1].image
-          value: ghcr.io/ankraio/images/camofox-browser:v1.13.1@sha256:1111111111111111111111111111111111111111111111111111111111111111
+          value: ghcr.io/ankraio/images/camofox-browser:v1.19.0@sha256:1111111111111111111111111111111111111111111111111111111111111111
 
   - it: lets an external Camofox replace the sidecar target
     template: templates/deployment.yaml
@@ -98,7 +98,7 @@ tests:
       camofox.enabled: true
     asserts:
       - failedTemplate:
-          errorMessage: "camofox.image.digest is empty: the browser sidecar renders every page the agent visits, so a moved tag is a code-execution change. Pin a digest (scripts/sync-image-digest.sh camofox-browser) or set hardening.allowMutableImageTag=true."
+          errorMessage: "camofox.image.digest is empty: the browser sidecar renders every page the agent visits, so a moved tag is a code-execution change. Pin the digest of the image built by .github/workflows/charts-camofox-image.yml (scripts/sync-image-digest.sh camofox-browser), or set hardening.allowMutableImageTag=true."
 
   - it: allows an unpinned browser image behind the named waiver
     template: templates/deployment.yaml
@@ -108,4 +108,4 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[1].image
-          value: ghcr.io/ankraio/images/camofox-browser:v1.13.1
+          value: ghcr.io/ankraio/images/camofox-browser:v1.19.0

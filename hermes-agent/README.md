@@ -27,7 +27,7 @@ kubectl -n hermes create secret generic hermes-credentials \
   --from-literal=OPENROUTER_API_KEY="$OPENROUTER_API_KEY"
 
 helm install hermes oci://ghcr.io/ankraio/ankra-charts/hermes-agent \
-  --version 0.1.1 -n hermes \
+  --version 0.4.0 -n hermes \
   --set secrets.existingSecret=hermes-credentials
 ```
 
@@ -42,7 +42,8 @@ loaded with `envFrom`. The commonly used ones:
 | API server | `API_SERVER_KEY` |
 
 Overlays for the usual shapes live in [`values-examples/`](values-examples):
-`minimal`, `production`, `air-gapped`, `multi-tenant`, `operator`.
+`minimal`, `production`, `air-gapped`, `multi-tenant`, `multi-provider`,
+`browser-stealth`.
 
 ## What the defaults enforce
 
@@ -57,13 +58,26 @@ loosening one is a visible line in your values file.
 | The agent drops to a non-root uid (`env.HERMES_UID`), read-only root filesystem, `ALL` capabilities dropped, no privilege escalation, no added capabilities | `hardening.allowPrivilegedRuntime` |
 | `runAsUser` is not pinned, and `runAsNonRoot: true` is refused — see below | `hardening.enabled: false` |
 | No ServiceAccount token mounted - Hermes never calls the Kubernetes API | `hardening.allowPrivilegedRuntime` |
-| `rbac.rules` may not contain `*` | `hardening.allowWildcardRbac` |
+| `rbac.rules` may not contain `*` in apiGroups or verbs, or a resource wildcard such as `pods/*` | `hardening.allowWildcardRbac` |
+| `rbac.rules` may not grant `secrets` (any verb), `pods/exec`, `pods/attach`, `pods/portforward`, `pods/ephemeralcontainers`, `serviceaccounts/token` or `nodes/proxy`, nor the `escalate`, `bind` or `impersonate` verbs | `hardening.allowSensitiveRbac` |
+| `rbac.clusterWide` stays `false` (a namespaced Role, not a ClusterRole) | `hardening.allowClusterWideRbac` |
+| Packages fetched at pod start (`npm.packages`, MCP servers launched with `npx`/`bunx`/`pnpx`/`uvx`) name an exact version, never `@latest`, a range or a bare name | `hardening.allowUnpinnedPackages` |
+| An Ingress carries `ingress.tls` | `hardening.allowIngressWithoutTls` |
 | A NetworkPolicy is present | `hardening.allowUnrestrictedNetwork` |
 | Egress excludes `169.254.0.0/16` (cloud instance metadata) | `hardening.allowMetadataEndpointEgress` |
 | Egress excludes RFC1918 (`10/8`, `172.16/12`, `192.168/16`) | `hardening.allowClusterInternalEgress` |
 | `apiServer.corsOrigins` is not `*` | none - list the origins |
 | One replica and a `Recreate` rollout while persistence is on | none - `HERMES_HOME` is single-writer |
 | npm packages install only when `npm.enabled=true`, and never run lifecycle scripts | `npm.ignoreScripts` |
+| The Camofox sidecar runs as a non-root user and never privileged | `hardening.allowPrivilegedRuntime` |
+
+`config.yaml` and `SOUL.md` reach the pod through a Secret
+(`<release>-hermes-agent-config`), not a ConfigMap: `config.raw`, the model
+config and `mcp.servers.*.headers`/`env` routinely carry tokens, and a ConfigMap
+is readable by anyone allowed to `get configmaps` in the namespace. The init
+container copies them into the data volume owned by the agent user with mode
+`0600`. To supply them yourself, use `bootstrap.existingSecret`;
+`bootstrap.existingConfigMap` still works for content without credentials.
 
 `hardening.enabled=false` turns all of it off at once. It exists for local
 experiments and is not a supported way to run this chart.
@@ -141,8 +155,17 @@ Two defaults differ from the Hermes sample configuration on purpose:
 
 | Setting | Here | Why |
 |---|---|---|
-| `security.tirith_fail_open` | `false` | Upstream fails open: if the policy engine errors, the request proceeds unchecked. |
-| `browser.allow_private_urls` | `false` | Second line of defence behind the NetworkPolicy - the browser tool should not fetch cluster-internal URLs. |
+| `browser.allow_private_urls` | `false` | Second line of defence behind the NetworkPolicy for remote browsers. Since v0.22 it does not cover the Chromium the image ships, so for that one the NetworkPolicy is the only guard. |
+| `browser.chromium_args` | `[--no-sandbox]` | Hermes adds `--no-sandbox` itself only as root or under Docker; in this pod (uid 10000, containerd) the bundled Chromium would otherwise fail to start. See [the browser section](#giving-the-agent-a-browser). |
+
+Upstream removed `security.tirith_*` in v0.22 (the scanner is no longer
+bundled), so the chart no longer sets it.
+
+Since v0.22 the image also installs catalog "default" plugins and on-demand
+dependencies from the network at boot. The chart keeps that off, as earlier
+images did, by setting `HERMES_DISABLE_LAZY_INSTALLS=1`; set
+`lazyInstalls.enabled=true` to allow it (`camofox.enabled` allows it too,
+because Camofox support is now a catalog plugin).
 
 ### Several model endpoints: switchable, with failover
 
@@ -197,22 +220,37 @@ above, egress rule included.
 
 ## Giving the agent a browser
 
-The image enables a `browser` toolset that attaches to a Chromium over the
-DevTools Protocol at `http://127.0.0.1:9222`, and ships no browser binary. Until
-something listens there the toolset is enabled with nothing behind it.
+Since v0.22 the image ships its own pinned Chromium and launches it on demand,
+so the browser tools work without anything else. The chart passes
+`--no-sandbox` to it (`config.values.browser.chromium_args`), for the reason
+below.
+
+To keep the browser out of the agent's container, run it as a sidecar instead:
 
 ```bash
 helm upgrade hermes oci://ghcr.io/ankraio/ankra-charts/hermes-agent \
-  -n hermes --version 0.1.4 \
+  -n hermes --version 0.4.0 \
   --set secrets.existingSecret=hermes-credentials \
   --set browser.cdp.enabled=true
 ```
 
 That runs a digest-pinned `chromedp/headless-shell` beside the agent in the same
-pod: the debugger binds loopback, so the agent reaches it and the cluster cannot.
-The container is non-root, unprivileged, read-only-root and drops every
-capability; Chromium's own sandbox needs privileges this chart will not grant, so
-`--no-sandbox` is passed and the container hardening carries the weight instead.
+pod and sets `BROWSER_CDP_URL`, so the agent attaches to it rather than
+launching its own: the debugger binds loopback, so the agent reaches it and the
+cluster cannot. The container is non-root, unprivileged, read-only-root and
+drops every capability.
+
+Why `--no-sandbox`, in both cases: Chromium's sandbox needs either a setuid
+helper (neither image ships one, and `allowPrivilegeEscalation` is false) or
+unprivileged user namespaces, which the `RuntimeDefault` seccomp profile blocks
+in a container without `CAP_SYS_ADMIN`. Granting either would weaken the
+container more than the sandbox adds, so the renderer runs unsandboxed and the
+container is the boundary: non-root, no usable capabilities, read-only root,
+`RuntimeDefault` seccomp, and the NetworkPolicy. A renderer exploit lands as uid
+10000 in that container. The sidecar shares the pod's network namespace and its
+`/tmp` and `/dev/shm` volumes with the agent, so treat the browser as having the
+agent's network reach either way. The sidecar's image digest is refreshed with
+chart releases; nothing re-pins it automatically yet.
 
 For browsers the built-in toolset cannot drive, use MCP. **Camoufox** - a
 hardened Firefox whose fingerprint and input timing read as a person rather than
@@ -226,27 +264,28 @@ mcp:
   servers:
     camoufox:
       command: npx
-      args: ["-y", "@playwright/mcp@latest", "--browser=firefox", "--isolated"]
+      args: ["-y", "@playwright/mcp@0.0.86", "--browser=firefox", "--isolated"]
       env:
         PLAYWRIGHT_FIREFOX_EXECUTABLE_PATH: /opt/data/camoufox/camoufox
 ```
 
-`mcp.servers` is rendered to `mcp.json` in the agent home by the same bootstrap
-init container that seeds `config.yaml` and `SOUL.md`, in the exact shape the
-agent validates (`$schema` and `mcpServers`, nothing else), so the server is live
-on start and no `hermes mcp add` has to be run inside the pod. Its tools arrive
+`mcp.servers` is merged into `config.yaml` as `mcp_servers`, the only place
+Hermes reads MCP servers from, and seeded by the same bootstrap init container,
+so the server is live on start and no `hermes mcp add` has to be run inside the
+pod. (Chart 0.3.x wrote an `mcp.json` into the agent home instead, which Hermes
+never read; servers declared there did not load.) Its tools arrive
 namespaced under the server name (`camoufox:browser_navigate`) and can be toggled
 with `hermes tools enable|disable`. Both halves together are
 [`values-examples/browser-stealth.yaml`](values-examples/browser-stealth.yaml).
 
-Egress still goes through the NetworkPolicy, and `browser.allow_private_urls`
-stays `false`: a browser in the pod does not become a way into the cluster.
+Egress still goes through the NetworkPolicy, so a browser in the pod does not
+become a way into the cluster.
 
 ## Exposing the API server
 
 ```bash
 helm upgrade hermes oci://ghcr.io/ankraio/ankra-charts/hermes-agent \
-  -n hermes --version 0.1.1 \
+  -n hermes --version 0.4.0 \
   --set secrets.existingSecret=hermes-credentials \
   --set apiServer.enabled=true \
   --set service.enabled=true
@@ -275,12 +314,14 @@ Set `persistence.enabled=false` for a stateless gateway; the volume becomes an
 
 ## Camofox: the anti-detection browser
 
-Hermes ships its own browser tools, driven by agent-browser (Chrome). Sites that
+Hermes ships its own browser tools, driven by a bundled Chromium. Sites that
 fingerprint their visitors see that for what it is. Upstream's answer is
 [Camofox](https://github.com/jo-inc/camofox-browser): Camoufox, a Firefox fork
 that spoofs its fingerprint in C++ rather than with JS shims, wrapped in a REST
-API. **Setting `CAMOFOX_URL` makes Hermes route every one of its browser tools
-through it**, in place of agent-browser and Browserbase.
+API. **Setting `CAMOFOX_URL` makes Hermes route its browser tools through it.**
+Since v0.22 that support is the `camofox` catalog plugin, which Hermes installs
+on first boot when `CAMOFOX_URL` is set, so `camofox.enabled` also allows
+boot-time installs (see [Configuration](#configuration)).
 
 ```yaml
 camofox:
@@ -300,35 +341,44 @@ sidecar is then unnecessary and `camofox.enabled` stays false.
 
 Three things worth knowing before you turn it on:
 
-- **The image is ours.** Upstream publishes none, so this repository builds
-  `ghcr.io/ankraio/images/camofox-browser` from their pinned tag — see
-  [`images/camofox-browser/`](../images/camofox-browser). It is amd64 only,
-  because the Camoufox binary architecture is a build argument upstream.
+- **The image is ours, and not published yet.** Upstream publishes none, so
+  this repository builds `ghcr.io/ankraio/images/camofox-browser` from their
+  pinned tag — see [`images/camofox-browser/`](../images/camofox-browser). No
+  build has been published so far, so `camofox.image.digest` is empty and
+  enabling the sidecar is refused until a digest is pinned. The chart targets
+  upstream v1.19.0, the first release that builds for amd64 and arm64 and runs
+  as a non-root user.
 - **It must be digest-pinned.** This container renders every page the agent
   visits, so a moved tag is a code-execution change; rendering fails without a
   digest unless you set `hardening.allowMutableImageTag=true`.
-- **`camofox.securityContext` is weaker than the agent's**, deliberately and
-  visibly: upstream bakes the Camoufox bundle into `/root/.cache/camoufox` and
-  sets no `USER`, and Firefox wants a writable profile directory, so
-  `runAsUser`/`runAsNonRoot`/`readOnlyRootFilesystem` are left unset rather than
-  guessed. Tighten them in your own values once you have exercised the image.
+- **`camofox.securityContext` runs as upstream's non-root user** (uid 1000,
+  group 0, as v1.19.0 ships it), with no privilege escalation and every
+  capability dropped; running it as root is refused under hardening. The root
+  filesystem stays writable for now: Firefox writes profiles, cookies and traces
+  under `HOME=/home/camofox`, and a read-only root with an `emptyDir` there is
+  to be verified against the first published image.
 
 ## MCP servers
 
 `mcp.servers` is the lane for any MCP server, not only browsers; each entry is
-passed through to `mcp.json` as written:
+passed through to `mcp_servers` in `config.yaml` as written:
 
 ```yaml
 mcp:
   servers:
     filesystem:
       command: npx
-      args: ["-y", "@modelcontextprotocol/server-filesystem", "/opt/data"]
+      args: ["-y", "@modelcontextprotocol/server-filesystem@2026.1.14", "/opt/data"]
 npm:
   enabled: true
   packages:
-    - "@modelcontextprotocol/server-filesystem"
+    - "@modelcontextprotocol/server-filesystem@2026.1.14"
 ```
+
+Both must name an exact version: `@latest`, a range or a bare package name
+runs whatever the registry serves at pod start, inside the pod that holds the
+model keys, and the render refuses it unless
+`hardening.allowUnpinnedPackages=true`.
 
 `npm.enabled` matters: stdio servers need their package on disk, and the chart
 installs `npm.packages` into the data volume at startup and puts them on `PATH`.
@@ -337,14 +387,16 @@ Leaving it off means `npx` fetches from the registry on every tool call.
 The dashboard also carries a catalog of remote MCP servers that install with one
 click and authenticate over OAuth per user — those are not chart configuration.
 
-## Operator-ready mode
+## Operator mode (removed in 0.4.0)
 
-`operator.enabled=true` renders `HermesTenant` custom resources
-(`hermes.ai/v1alpha1`) instead of a workload, for platforms that run their own
-controller. **This chart does not ship a controller** - without one, the custom
-resources sit there and nothing runs. The CRD lives in `crds/`, which Helm
-installs but never upgrades or deletes; apply changes with
-`kubectl apply --server-side -f hermes-agent/crds/`.
+Chart 0.3.x could render `HermesTenant` custom resources (`hermes.ai/v1alpha1`)
+for a controller that was never published, so nothing ever reconciled them, and
+every install put the `hermestenants.hermes.ai` CRD into the cluster even with
+operator mode off. 0.4.0 removes both: `operator.enabled=true` is refused, and
+the chart no longer ships the CRD. Helm never deletes a CRD on upgrade, so it
+stays in clusters that installed an earlier version; remove it with
+`kubectl delete crd hermestenants.hermes.ai` once `kubectl get hermestenants -A`
+lists nothing. For several agents, install one release per agent.
 
 ## Verifying a published chart
 
@@ -352,12 +404,12 @@ Every chart pushed to GHCR is signed with cosign (keyless, GitHub OIDC) and
 carries an SPDX SBOM attestation:
 
 ```bash
-cosign verify oci://ghcr.io/ankraio/ankra-charts/hermes-agent:0.1.1 \
+cosign verify oci://ghcr.io/ankraio/ankra-charts/hermes-agent:0.4.0 \
   --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 cosign verify-attestation --type spdxjson \
-  oci://ghcr.io/ankraio/ankra-charts/hermes-agent:0.1.1 \
+  oci://ghcr.io/ankraio/ankra-charts/hermes-agent:0.4.0 \
   --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -366,10 +418,10 @@ The GitHub Pages repo publishes a cosign bundle next to each package, so HTTP
 consumers can verify too:
 
 ```bash
-curl -fsSLO https://ankraio.github.io/ankra-charts/hermes-agent-0.1.1.tgz
-curl -fsSLO https://ankraio.github.io/ankra-charts/hermes-agent-0.1.1.tgz.cosign.bundle
-cosign verify-blob hermes-agent-0.1.1.tgz \
-  --bundle hermes-agent-0.1.1.tgz.cosign.bundle \
+curl -fsSLO https://ankraio.github.io/ankra-charts/hermes-agent-0.4.0.tgz
+curl -fsSLO https://ankraio.github.io/ankra-charts/hermes-agent-0.4.0.tgz.cosign.bundle
+cosign verify-blob hermes-agent-0.4.0.tgz \
+  --bundle hermes-agent-0.4.0.tgz.cosign.bundle \
   --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -386,7 +438,7 @@ Behaviour worth knowing about if you are moving across:
 
 | | Community chart | Here |
 |---|---|---|
-| Image | `nousresearch/hermes-agent:0.8.0` - **a tag that does not exist on Docker Hub**; the real tags are CalVer (`v2026.8.16`) | Real tag, pinned by digest |
+| Image | `nousresearch/hermes-agent:0.8.0` - **a tag that does not exist on Docker Hub**; the real tags were CalVer (`v2026.8.16`) and are semver with a leading `v` since v0.21 (`v0.23.5`) | Real tag, pinned by digest |
 | API keys | ~60 enumerated keys in `values.yaml`, meant to be filled in | Refused inline; `existingSecret` or ExternalSecret |
 | Secret values | Passed through `tpl`, so a key containing `{{` is executed as a template | Written verbatim |
 | ExternalSecret API | `external-secrets.io/v1beta1`, removed in ESO 0.17 | `external-secrets.io/v1`, configurable |

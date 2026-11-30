@@ -171,6 +171,276 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: refuses a resource wildcard such as pods/*
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["pods/*"]
+          verbs: ["get"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "rbac.rules\\[0\\] contains a \"\\*\" wildcard"
+
+  - it: refuses RBAC on Secrets, whatever the verb
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["configmaps"]
+          verbs: ["get"]
+        - apiGroups: [""]
+          resources: ["secrets"]
+          verbs: ["list"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "rbac.rules\\[1\\] grants secrets"
+
+  - it: refuses pods/exec
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["pods/exec"]
+          verbs: ["create"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "grants pods/exec"
+
+  - it: refuses pods/attach
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["pods/attach"]
+          verbs: ["create"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "grants pods/attach"
+
+  - it: refuses pods/portforward
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["pods/portforward"]
+          verbs: ["create"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "grants pods/portforward"
+
+  - it: refuses minting ServiceAccount tokens
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["serviceaccounts/token"]
+          verbs: ["create"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "grants serviceaccounts/token"
+
+  - it: refuses the kubelet API through nodes/proxy
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["nodes/proxy"]
+          verbs: ["get"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "grants nodes/proxy"
+
+  - it: refuses the escalate verb
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: ["rbac.authorization.k8s.io"]
+          resources: ["roles"]
+          verbs: ["get", "escalate"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "grants the escalate verb"
+
+  - it: refuses the bind verb
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: ["rbac.authorization.k8s.io"]
+          resources: ["clusterroles"]
+          verbs: ["bind"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "grants the bind verb"
+
+  - it: refuses the impersonate verb
+    set:
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["users"]
+          verbs: ["impersonate"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "grants the impersonate verb"
+
+  - it: accepts sensitive RBAC behind its waiver
+    set:
+      hardening.allowSensitiveRbac: true
+      rbac.create: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["secrets", "pods/exec"]
+          verbs: ["get", "create"]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses cluster-wide RBAC
+    set:
+      rbac.create: true
+      rbac.clusterWide: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["nodes"]
+          verbs: ["get"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "rbac.clusterWide=true grants"
+
+  - it: accepts cluster-wide RBAC behind its waiver
+    set:
+      hardening.allowClusterWideRbac: true
+      rbac.create: true
+      rbac.clusterWide: true
+      rbac.rules:
+        - apiGroups: [""]
+          resources: ["nodes"]
+          verbs: ["get"]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an MCP server launched from @latest
+    set:
+      mcp.servers.browser:
+        command: npx
+        args: ["-y", "@playwright/mcp@latest", "--browser=firefox"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.servers.browser \\(npx\\): @playwright/mcp@latest"
+
+  - it: refuses an MCP server launched from a bare package name
+    set:
+      mcp.servers.fetch:
+        command: uvx
+        args: ["mcp-server-fetch"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.servers.fetch \\(uvx\\): mcp-server-fetch"
+
+  - it: checks the --package value rather than the binary name
+    set:
+      mcp.servers.fs:
+        command: npx
+        args: ["--package=@modelcontextprotocol/server-filesystem", "mcp-server-filesystem", "/opt/data"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.servers.fs \\(npx\\): @modelcontextprotocol/server-filesystem"
+
+  - it: accepts MCP servers pinned to exact versions
+    set:
+      mcp.servers.browser:
+        command: npx
+        args: ["-y", "@playwright/mcp@0.0.86", "--browser=firefox"]
+      mcp.servers.fetch:
+        command: uvx
+        args: ["mcp-server-fetch==2025.4.7"]
+      mcp.servers.remote:
+        url: https://mcp.example.com/sse
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses unversioned npm packages
+    set:
+      npm.enabled: true
+      npm.packages: ["camoufox@0.5.9", "left-pad"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "npm.packages: left-pad"
+
+  - it: refuses an npm version range
+    set:
+      npm.enabled: true
+      npm.packages: ["left-pad@^1.3.0"]
+    asserts:
+      - failedTemplate:
+          errorPattern: "npm.packages: left-pad@\\^1.3.0"
+
+  - it: accepts unpinned packages behind their waiver
+    set:
+      hardening.allowUnpinnedPackages: true
+      npm.enabled: true
+      npm.packages: ["left-pad"]
+      mcp.servers.browser:
+        command: npx
+        args: ["-y", "@playwright/mcp@latest"]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an Ingress without TLS
+    set:
+      service.enabled: true
+      apiServer.enabled: true
+      secrets.existingSecret: hermes-credentials
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "ingress.enabled=true without ingress.tls"
+
+  - it: accepts an Ingress with TLS
+    set:
+      service.enabled: true
+      apiServer.enabled: true
+      secrets.existingSecret: hermes-credentials
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: hermes-tls
+          hosts: [hermes.local]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: accepts an Ingress without TLS behind its waiver
+    set:
+      service.enabled: true
+      apiServer.enabled: true
+      secrets.existingSecret: hermes-credentials
+      ingress.enabled: true
+      hardening.allowIngressWithoutTls: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses two sources for the bootstrap files
+    set:
+      bootstrap.existingSecret: hermes-bootstrap
+      bootstrap.existingConfigMap: hermes-config
+    asserts:
+      - failedTemplate:
+          errorPattern: "bootstrap.existingSecret and bootstrap.existingConfigMap are mutually exclusive"
+
+  - it: refuses a Camofox sidecar running as root
+    set:
+      camofox.enabled: true
+      camofox.image.digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+      camofox.securityContext.runAsUser: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "camofox.securityContext must set runAsNonRoot: true and a non-zero runAsUser"
+
   - it: refuses a wildcard CORS origin
     set:
       secrets.existingSecret: hermes-credentials
@@ -244,12 +514,12 @@ tests:
       - failedTemplate:
           errorPattern: "ingress.enabled=true requires service.enabled=true"
 
-  - it: refuses operator mode with no tenants
+  - it: refuses operator mode, which was removed in 0.4.0
     set:
       operator.enabled: true
     asserts:
       - failedTemplate:
-          errorPattern: "operator.tenants, which is empty"
+          errorPattern: "operator.enabled=true is no longer supported"
 
   - it: skips every guardrail when hardening is switched off
     set:
