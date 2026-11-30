@@ -1,27 +1,27 @@
 suite: model providers and fallback chain
 templates:
   - templates/validate.yaml
-  - templates/configmap.yaml
+  - templates/bootstrap-secret.yaml
 release:
   name: ut
   namespace: hermes
 tests:
   - it: renders the multi-provider example into config.yaml as written
-    template: templates/configmap.yaml
+    template: templates/bootstrap-secret.yaml
     values:
       - ../values-examples/multi-provider.yaml
     asserts:
       - matchRegex:
-          path: data["config.yaml"]
+          path: stringData["config.yaml"]
           pattern: "providers:\n  claude-code:\n    api: http://claude-code-openai-wrapper.claude.svc:8000/v1"
       - matchRegex:
-          path: data["config.yaml"]
+          path: stringData["config.yaml"]
           pattern: "  salad:\n    api: https://ai.salad.cloud/v1\n    discover_models: false\n    key_env: SALAD_API_KEY"
       - matchRegex:
-          path: data["config.yaml"]
+          path: stringData["config.yaml"]
           pattern: "fallback_providers:\n- model: claude-sonnet-4-6\n  provider: claude-code"
       - matchRegex:
-          path: data["config.yaml"]
+          path: stringData["config.yaml"]
           pattern: "model:\n  base_url: \"\"\n  default: qwen3.6-35b-a3b\n  provider: salad"
 
   - it: accepts the multi-provider example under the guardrails
@@ -40,7 +40,7 @@ tests:
       config.values.providers.salad.api: ""
     asserts:
       - failedTemplate:
-          errorPattern: "config.values.providers.salad has no endpoint"
+          errorPattern: "config.values.providers.salad has no endpoint|/config/values/providers/salad/api"
 
   - it: refuses a key_env that nothing on the pod provides
     template: templates/validate.yaml
@@ -88,7 +88,10 @@ tests:
       - ../values-examples/multi-provider.yaml
     set:
       config.values.model.api_key: ci-placeholder
-      config.values.fallback_providers[0].api_key: ci-placeholder
+      config.values.fallback_providers:
+        - provider: claude-code
+          model: claude-sonnet-4-6
+          api_key: ci-placeholder
     asserts:
       - failedTemplate:
           errorPattern: "config.values.model.api_key, config.values.fallback_providers\\[0\\].api_key"
@@ -129,17 +132,23 @@ tests:
     values:
       - ../values-examples/multi-provider.yaml
     set:
-      config.values.fallback_providers[0].model: ""
+      config.values.fallback_providers:
+        - provider: claude-code
+          model: ""
     asserts:
+      # Newer helm-unittest validates values.schema.json first, which refuses
+      # the empty model before the template's own check runs.
       - failedTemplate:
-          errorPattern: "config.values.fallback_providers\\[0\\] needs both `provider` and `model`"
+          errorPattern: "config.values.fallback_providers\\[0\\] needs both `provider` and `model`|/config/values/fallback_providers/0/model"
 
   - it: refuses a custom fallback without a base_url
     template: templates/validate.yaml
     values:
       - ../values-examples/multi-provider.yaml
     set:
-      config.values.fallback_providers[0].provider: custom
+      config.values.fallback_providers:
+        - provider: custom
+          model: claude-sonnet-4-6
     asserts:
       - failedTemplate:
           errorPattern: "config.values.fallback_providers\\[0\\] uses provider `custom` without `base_url`"
@@ -209,7 +218,7 @@ tests:
         - salad
     asserts:
       - failedTemplate:
-          errorPattern: "config.values.providers must be a map"
+          errorPattern: "config.values.providers must be a map|/config/values/providers': got array, want object"
 
   - it: refuses a fallback chain that is not a list
     template: templates/validate.yaml
@@ -219,4 +228,4 @@ tests:
         model: anthropic/claude-sonnet-4
     asserts:
       - failedTemplate:
-          errorPattern: "config.values.fallback_providers must be a list"
+          errorPattern: "config.values.fallback_providers must be a list|/config/values/fallback_providers': got object, want array"

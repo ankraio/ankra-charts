@@ -33,19 +33,52 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
-  id-token: write
 
 env:
   IMAGE: ghcr.io/ankraio/images/external-dns-webhook-proxy
 
 jobs:
-  build-push:
-    name: build (and on main push) the webhook proxy image
-    runs-on: ubuntu-latest
+  # Pull requests: build both architectures (the Dockerfile runs go vet and
+  # the tests) with no registry write and no identity token.
+  build:
+    name: build the webhook proxy image (no push)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The Dockerfile runs go vet and the tests, so a change that lets the
+      # credential reach a log line fails here, on the PR, before it can ship.
+      - name: Build (amd64 + arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: images/external-dns-webhook-proxy
+          platforms: linux/amd64,linux/arm64
+          push: false
+          provenance: false
+
+  # main push and manual runs: the one job that can write to GHCR and mint a
+  # signing identity.
+  publish:
+    name: build, push and sign the webhook proxy image
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Read the image version
         id: version
@@ -60,56 +93,73 @@ jobs:
           echo "tag=${version}" >> "$GITHUB_OUTPUT"
           echo "image version ${version}"
 
-      - uses: docker/setup-qemu-action@96fe6ef7f33517b61c61be40b68a1882f3264fb8 # v4.2.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
 
-      - uses: docker/setup-buildx-action@bb05f3f5519dd87d3ba754cc423b652a5edd6d2c # v4.2.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
-        if: github.event_name != 'pull_request'
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
       - name: Refuse to overwrite a published version
-        if: github.event_name != 'pull_request'
+        id: guard
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          BEFORE: ${{ github.event.before }}
+          SOURCE_DIR: images/external-dns-webhook-proxy
         run: |
           set -euo pipefail
-          if docker buildx imagetools inspect "${IMAGE}:${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
-            echo "::error::${IMAGE}:${{ steps.version.outputs.tag }} already exists; bump '# image-version' in the Dockerfile"
-            exit 1
+          if ! docker buildx imagetools inspect "${IMAGE}:${TAG}" >/dev/null 2>&1; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]] \
+            && git diff --quiet "${BEFORE}" "${GITHUB_SHA}" -- "${SOURCE_DIR}" 2>/dev/null; then
+            echo "::notice::${IMAGE}:${TAG} is already published and ${SOURCE_DIR}/ did not change; nothing to publish"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::error::${IMAGE}:${TAG} already exists; bump '# image-version' in images/external-dns-webhook-proxy/Dockerfile"
+          exit 1
 
-      # The Dockerfile runs go vet and the tests, so a change that lets the
-      # credential reach a log line fails here, on the PR, before it can ship.
-      - name: Build (amd64 + arm64), push on main
+      - name: Build and push (amd64 + arm64)
+        if: steps.guard.outputs.publish == 'true'
         id: push
-        uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a # v7.3.0
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: images/external-dns-webhook-proxy
           platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
-          provenance: false
+          push: true
+          provenance: mode=max
+          sbom: true
           tags: ${{ env.IMAGE }}:${{ steps.version.outputs.tag }}
 
       - name: Install cosign
-        if: github.event_name != 'pull_request'
-        uses: sigstore/cosign-installer@7e8b541eb2e61bf99390e1afd4be13a184e9ebc5 # v3.10.1
+        if: steps.guard.outputs.publish == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v2.6.5
 
       - name: Sign the pushed image (keyless OIDC)
-        if: github.event_name != 'pull_request'
+        if: steps.guard.outputs.publish == 'true'
         env:
           COSIGN_YES: "true"
+          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          cosign sign "${IMAGE}@${{ steps.push.outputs.digest }}"
+          cosign sign "${IMAGE}@${DIGEST}"
 
       - name: What to do next
-        if: github.event_name != 'pull_request'
+        if: steps.guard.outputs.publish == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           set -euo pipefail
-          echo "pushed  ${IMAGE}:${{ steps.version.outputs.tag }}"
-          echo "digest  ${{ steps.push.outputs.digest }}"
+          echo "pushed  ${IMAGE}:${TAG}"
+          echo "digest  ${DIGEST}"
           echo
-          echo "Pin ${IMAGE}:${{ steps.version.outputs.tag }}@${{ steps.push.outputs.digest }}"
+          echo "Pin ${IMAGE}:${TAG}@${DIGEST}"
           echo "as ExternalDNSWebhookProxyImage in the cluster repo's cloudprovstack."

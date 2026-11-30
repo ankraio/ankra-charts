@@ -1,6 +1,6 @@
 {{- include "upcloud-csi.validate" . -}}
 {{/*
-csi-upcloud-node DaemonSet - vendored from UpCloud CSI v1.5.1 setup-upcloud-csi.yaml.
+csi-upcloud-node DaemonSet - vendored from UpCloud CSI v1.5.2 setup-upcloud-csi.yaml.
 Runs on every node and exposes the CSI driver socket to the local kubelet.
 The csi-upcloud-plugin container MUST run privileged for mount syscalls.
 */}}
@@ -21,7 +21,7 @@ spec:
   template:
     metadata:
       annotations:
-        {{- if .Values.credentials.create }}
+        {{- if and .Values.credentials.create (not .Values.zone) }}
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
         {{- end }}
         {{- with .Values.node.podAnnotations }}
@@ -99,23 +99,25 @@ spec:
           args:
             - "--endpoint=$(CSI_ENDPOINT)"
             - "--nodehost=$(NODE_ID)"
+            {{- if .Values.zone }}
+            # Node mode serves only NodeStage/NodePublish and never calls the
+            # UpCloud API, so the pod gets no account credentials.
+            - "--mode=node"
+            - "--zone={{ .Values.zone }}"
+            {{- else }}
+            # Monolith mode looks the node's zone up through the UpCloud API,
+            # which needs the credentials. Set `zone` to drop them.
             - "--mode=monolith"
+            {{- end }}
             {{- with .Values.node.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           env:
             - name: CSI_ENDPOINT
               value: unix:///csi/csi.sock
-            - name: UPCLOUD_USERNAME
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "upcloud-csi.secretName" . }}
-                  key: {{ .Values.credentials.usernameKey }}
-            - name: UPCLOUD_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "upcloud-csi.secretName" . }}
-                  key: {{ .Values.credentials.passwordKey }}
+            {{- if not .Values.zone }}
+            {{- include "upcloud-csi.credentialsEnv" . | nindent 12 }}
+            {{- end }}
             - name: NODE_ID
               valueFrom:
                 fieldRef:

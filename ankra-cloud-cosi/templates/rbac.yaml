@@ -9,6 +9,10 @@ metadata:
 # What the objectstorage provisioner sidecar reads and writes: Buckets and BucketAccesses with their status, the
 # BucketClaims it marks ready, the classes it reads parameters from, the credential Secrets it creates in the
 # BucketAccess's namespace, and events.
+#
+# Secrets: the sidecar (v0.2.2, sidecar/pkg/bucketaccess) gets, creates, updates (its finalizer) and deletes the one
+# Secret a BucketAccess names, by name, and runs no informer on Secrets, so it neither lists nor watches them. The
+# Secret lives in the BucketAccess's namespace, which can be any namespace, so the rule stays cluster-wide.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -27,7 +31,7 @@ rules:
     verbs: ["get", "list", "watch"]
   - apiGroups: [""]
     resources: ["secrets"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+    verbs: ["get", "create", "update", "delete"]
   - apiGroups: [""]
     resources: ["events"]
     verbs: ["get", "list", "watch", "create", "update", "patch"]

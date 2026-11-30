@@ -99,3 +99,50 @@ True when the Secret consumed by the pod is managed outside this release.
 {{- define "claude-code-openai-wrapper.secretManagedExternally" -}}
 {{- if or .Values.externalSecret.enabled .Values.secrets.existingSecret -}}true{{- end -}}
 {{- end -}}
+
+{{/*
+Every way this release lets callers outside its own namespace reach the API,
+as a JSON array of human-readable reasons. Empty means only pods in the
+release namespace can call it (the default).
+*/}}
+{{- define "claude-code-openai-wrapper.exposureReasons" -}}
+{{- $reasons := list -}}
+{{- if .Values.ingress.enabled -}}
+{{- $reasons = append $reasons "ingress.enabled=true" -}}
+{{- end -}}
+{{- if and .Values.service.enabled (has .Values.service.type (list "LoadBalancer" "NodePort")) -}}
+{{- $reasons = append $reasons (printf "service.type=%s" .Values.service.type) -}}
+{{- end -}}
+{{- if not .Values.networkPolicy.enabled -}}
+{{- $reasons = append $reasons "networkPolicy.enabled=false" -}}
+{{- else -}}
+{{- $others := list -}}
+{{- range $namespace := .Values.networkPolicy.ingress.allowedNamespaces | default list -}}
+{{- if ne $namespace $.Release.Namespace -}}
+{{- $others = append $others $namespace -}}
+{{- end -}}
+{{- end -}}
+{{- if gt (len $others) 0 -}}
+{{- $reasons = append $reasons (printf "networkPolicy.ingress.allowedNamespaces admits %s" (join "," $others)) -}}
+{{- end -}}
+{{- if gt (len (.Values.networkPolicy.ingress.extra | default list)) 0 -}}
+{{- $reasons = append $reasons "networkPolicy.ingress.extra is set" -}}
+{{- end -}}
+{{- end -}}
+{{- $reasons | toJson -}}
+{{- end -}}
+
+{{- define "claude-code-openai-wrapper.exposed" -}}
+{{- if gt (len (include "claude-code-openai-wrapper.exposureReasons" . | fromJsonArray)) 0 -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+True when the API is reachable from outside the release namespace, hardening
+is on and nobody waived the bearer-token rule. The Deployment then reads
+API_KEY through a non-optional secretKeyRef, so a Secret without the key
+keeps the pod from starting instead of serving an open API.
+*/}}
+{{- define "claude-code-openai-wrapper.apiKeyRequired" -}}
+{{- $hardening := .Values.hardening -}}
+{{- if and $hardening.enabled (include "claude-code-openai-wrapper.exposed" .) (not $hardening.allowUnauthenticatedAccess) (not $hardening.allowUnauthenticatedIngress) -}}true{{- end -}}
+{{- end -}}

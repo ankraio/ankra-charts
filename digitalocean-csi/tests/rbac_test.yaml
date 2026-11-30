@@ -49,3 +49,39 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: lets the resizer read VolumeAttributesClasses
+    template: templates/rbac.yaml
+    documentIndex: 9
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ut-digitalocean-csi-resizer-role
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["storage.k8s.io"]
+            resources: ["volumeattributesclasses"]
+            verbs: ["get", "list", "watch"]
+
+  - it: runs the snapshot controller as a restricted non-root pod
+    template: templates/snapshot-controller.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65532
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - contains:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          content: ALL
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: registry.k8s.io/sig-storage/snapshot-controller@sha256:81e79f205083f105e573ba2ebfe5964ede7f69a154e8627f53ebbbccd3ed9f70

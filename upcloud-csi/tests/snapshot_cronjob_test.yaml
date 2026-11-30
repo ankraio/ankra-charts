@@ -63,4 +63,106 @@ tests:
     asserts:
       - matchRegex:
           path: spec.jobTemplate.spec.template.spec.containers[0].command[2]
-          pattern: "upcloud-csi.ankra.io/source-pvc=\\$pvc"
+          pattern: "upcloud-csi.ankra.io/source-pvc=\\$key"
+
+  - it: rotates only after the new snapshot is readyToUse, and never on failure
+    set:
+      snapshotCronJob.enabled: true
+    documentSelector:
+      path: kind
+      value: CronJob
+    asserts:
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[2]
+          pattern: "jsonpath='\\{\\.status\\.readyToUse\\}'"
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[2]
+          pattern: "keeping every older snapshot"
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: READY_TIMEOUT_SECONDS
+            value: "600"
+
+  - it: continues past a failing PVC instead of aborting under set -e
+    set:
+      snapshotCronJob.enabled: true
+    documentSelector:
+      path: kind
+      value: CronJob
+    asserts:
+      - notMatchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[2]
+          pattern: "set -eu"
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[2]
+          pattern: "failures=\\$\\(\\(failures \\+ 1\\)\\)"
+
+  - it: hashes PVC names longer than 63 characters into the label value
+    set:
+      snapshotCronJob.enabled: true
+    documentSelector:
+      path: kind
+      value: CronJob
+    asserts:
+      - matchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[2]
+          pattern: "printf '%\\.52s-%s'"
+
+  - it: reuses the snapshot this Job already took after a container restart
+    set:
+      snapshotCronJob.enabled: true
+    documentSelector:
+      path: kind
+      value: CronJob
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: JOB_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.labels['batch.kubernetes.io/job-name']
+
+  - it: snapshots the PVCs of the StorageClasses the chart renders
+    set:
+      snapshotCronJob.enabled: true
+      storageClasses.hdd.enabled: false
+      storageClasses.maxiops.name: fast
+    documentSelector:
+      path: kind
+      value: CronJob
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: STORAGE_CLASSES
+            value: fast upcloud-block-storage-standard
+      - notMatchRegex:
+          path: spec.jobTemplate.spec.template.spec.containers[0].command[2]
+          pattern: "grep '\\^upcloud-block-storage-'"
+
+  - it: honours an explicit snapshotCronJob.storageClassNames list
+    set:
+      snapshotCronJob.enabled: true
+      snapshotCronJob.storageClassNames: [a, b]
+    documentSelector:
+      path: kind
+      value: CronJob
+    asserts:
+      - contains:
+          path: spec.jobTemplate.spec.template.spec.containers[0].env
+          content:
+            name: STORAGE_CLASSES
+            value: a b
+
+  - it: pins the kubectl image by digest
+    set:
+      snapshotCronJob.enabled: true
+    documentSelector:
+      path: kind
+      value: CronJob
+    asserts:
+      - equal:
+          path: spec.jobTemplate.spec.template.spec.containers[0].image
+          value: docker.io/alpine/k8s@sha256:6b9b607247ab8f0d0bd2d6173a0b842b4d173c652475c9a715eec0c7ef27eac5

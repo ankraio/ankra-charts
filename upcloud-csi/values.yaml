@@ -27,50 +27,50 @@ images:
   csiDriver:
     registry: ghcr.io
     repository: upcloudltd/upcloud-csi
-    tag: ""   # falls back to .Chart.AppVersion (v1.5.1)
-    digest: "sha256:6a47b1b3bc5eb90c91d5de9b1eac2eb221f71a8a0a26250fbdb7ad77e1a4aa6d"
+    tag: ""   # falls back to .Chart.AppVersion (v1.5.2)
+    digest: "sha256:f1076fc7a7e6743a8190bf3f54b360168d8e98003a8fab81f9c0a9ead88c9d0d"
     pullPolicy: IfNotPresent
   provisioner:
     registry: registry.k8s.io
     repository: sig-storage/csi-provisioner
-    tag: "v6.4.0"
-    digest: ""
+    tag: "v6.4.1"
+    digest: "sha256:9e76a2c599ffd7a66f08feeb62ddec61e3545eaa442f8f8f6a495569c0b06829"
     pullPolicy: IfNotPresent
   attacher:
     registry: registry.k8s.io
     repository: sig-storage/csi-attacher
-    tag: "v4.13.0"
-    digest: ""
+    tag: "v4.13.1"
+    digest: "sha256:b398d0f5a30202b5261412023b24057bc5a493d8b2b5dad25ebf5c89966e1559"
     pullPolicy: IfNotPresent
   resizer:
     registry: registry.k8s.io
     repository: sig-storage/csi-resizer
-    tag: "v2.3.0"
-    digest: ""
+    tag: "v2.3.1"
+    digest: "sha256:d5b040c2f6ffb25127169feeb845aaf1fa3279e510d71fbebe386b5becc625cc"
     pullPolicy: IfNotPresent
   snapshotter:
     registry: registry.k8s.io
     repository: sig-storage/csi-snapshotter
-    tag: "v8.7.0"
-    digest: ""
+    tag: "v8.7.1"
+    digest: "sha256:b534b99edb61a5f95e297da8e2a133d36e27ad098e2f643393986e86f093d425"
     pullPolicy: IfNotPresent
   snapshotController:
     registry: registry.k8s.io
     repository: sig-storage/snapshot-controller
-    tag: "v8.7.0"
-    digest: ""
+    tag: "v8.7.1"
+    digest: "sha256:d3c3893704c86f0fe428a6429c705b7103a653bea151db0fc5ab0fdb25bb2290"
     pullPolicy: IfNotPresent
   nodeDriverRegistrar:
     registry: registry.k8s.io
     repository: sig-storage/csi-node-driver-registrar
-    tag: "v2.18.0"
-    digest: ""
+    tag: "v2.18.1"
+    digest: "sha256:f847fb218cdf1d0f0fa79772ca6f46e11d25635eb49c06efb5dccd00b5245ef5"
     pullPolicy: IfNotPresent
   snapshotValidationWebhook:
     registry: registry.k8s.io
     repository: sig-storage/snapshot-validation-webhook
     tag: "v8.1.1"
-    digest: ""
+    digest: "sha256:979842f9a6c23ae1b2ddd26603c27412dfc4d3c027d9cda1cb87a67b91ae9ac8"
     pullPolicy: IfNotPresent
   kubectl:
     # Used only by the default-SC patch hook Job. Must contain BOTH a shell
@@ -79,26 +79,48 @@ images:
     registry: docker.io
     repository: alpine/k8s
     tag: "1.35.10"
-    digest: ""
+    digest: "sha256:6b9b607247ab8f0d0bd2d6173a0b842b4d173c652475c9a715eec0c7ef27eac5"
     pullPolicy: IfNotPresent
 
 # -- UpCloud API credentials. By default the chart reuses the Secret created
 # by the upcloud-ccm chart (when that chart's release is named `upcloud-ccm`).
+# Use a dedicated UpCloud sub-account with storage permissions only (see the
+# README, "Least-privilege UpCloud account"), not the main account.
 credentials:
   # -- Reuse an externally-managed Secret. When set, no Secret is rendered.
   # Default matches the Secret name created by `helm install upcloud-ccm ...`.
   existingSecret: "upcloud-ccm-credentials"
-  # -- Render a Secret from `username`/`password` (set `existingSecret: ""`
-  # at the same time, otherwise the chart refuses to render).
+  # -- Render a Secret from `username`/`password` or `token` (set
+  # `existingSecret: ""` at the same time, otherwise the chart refuses to
+  # render).
   create: false
+  # -- How the driver authenticates: `password` (the `usernameKey` and
+  # `passwordKey` keys) or `token` (the `tokenKey` key, an UpCloud API
+  # token). Empty infers `token` when `credentials.token` is set, otherwise
+  # `password`.
+  authMethod: ""
   # -- Secret key holding the UpCloud API username.
   usernameKey: username
   # -- Secret key holding the UpCloud API password.
   passwordKey: password
-  # -- UpCloud API username. Required when `create: true`.
+  # -- Secret key holding the UpCloud API token.
+  tokenKey: token
+  # -- UpCloud API username. Required when `create: true` with password auth.
   username: ""
-  # -- UpCloud API password. Required when `create: true`.
+  # -- UpCloud API password. Required when `create: true` with password auth.
   password: ""
+  # -- UpCloud API token. With `create: true`, setting it renders a Secret
+  # holding only the token; username and password are then not needed.
+  token: ""
+
+# -- UpCloud zone the cluster runs in (for example `fi-hel1`). When set, the
+# node plugin runs in `node` mode with `--zone`, needs no UpCloud API access
+# and gets NO credentials; the controller is passed `--zone` too. When empty
+# (default, unchanged behaviour), every node plugin runs in `monolith` mode
+# and needs the credentials to look its zone up through the UpCloud API, so
+# the account credentials are mounted on every node. Set it for any
+# single-zone cluster.
+zone: ""
 
 serviceAccount:
   # -- Create the upstream-named ServiceAccounts. Off only for advanced
@@ -108,12 +130,23 @@ serviceAccount:
   controllerName: csi-upcloud-controller-sa
   # -- Name of the node DaemonSet SA.
   nodeName: csi-upcloud-node-sa
+  # -- Name of the snapshot-controller SA (only its own upstream RBAC).
+  snapshotControllerName: csi-upcloud-snapshot-controller-sa
+  # -- Name of the snapshot validation webhook SA (read-only on
+  # VolumeSnapshotClasses).
+  snapshotWebhookName: csi-upcloud-snapshot-webhook-sa
   annotations: {}
 
 rbac:
   # -- Render the upstream ClusterRoles & bindings. Off only for advanced
   # operators supplying their own RBAC.
   create: true
+  # -- Grant csi-provisioner and csi-snapshotter cluster-wide Secret
+  # `get`/`list`. Only needed when a StorageClass or VolumeSnapshotClass
+  # uses `csi.storage.k8s.io/*-secret-name` parameters; the chart's own
+  # classes do not, so this is off. The chart refuses to render when a class
+  # it manages carries such a parameter while this is false.
+  secretParameters: false
 
 # -- StorageClass configuration. Each tier can be enabled/disabled and one
 # can be marked as the cluster default via `defaultClass`.
@@ -510,9 +543,17 @@ snapshotCronJob:
   namespaceLabelSelector: ""
   # -- VolumeSnapshotClass name used for snapshot creation.
   snapshotClass: upcloud-csi-snapshotclass
-  # -- Keep at most this many snapshots per PVC (oldest are deleted).
-  # 0 disables rotation.
+  # -- StorageClass names whose PVCs are snapshotted. Empty means the
+  # classes this chart renders (the enabled `storageClasses.<tier>.name`s).
+  storageClassNames: []
+  # -- Keep at most this many READY snapshots per PVC; older ones are
+  # deleted, but only after the snapshot just taken is `readyToUse`, so a
+  # failing run never removes a good snapshot. 0 disables rotation.
   retentionCount: 7
+  # -- How long one run waits, in total, for its new snapshots to become
+  # `readyToUse` before treating the rest as failed (and rotating nothing
+  # for them). Keep it below `activeDeadlineSeconds`.
+  readyTimeoutSeconds: 600
   # -- When true, only log what would be snapshotted/rotated.
   dryRun: false
   image:
@@ -520,6 +561,8 @@ snapshotCronJob:
     registry: docker.io
     repository: alpine/k8s
     tag: "1.35.10"
+    # -- Takes precedence over `tag` when set.
+    digest: "sha256:6b9b607247ab8f0d0bd2d6173a0b842b4d173c652475c9a715eec0c7ef27eac5"
     pullPolicy: IfNotPresent
   resources:
     requests:
@@ -600,6 +643,8 @@ tests:
     registry: registry.k8s.io
     repository: e2e-test-images/busybox
     tag: "1.36.1-1"
+    # -- Takes precedence over `tag` when set.
+    digest: "sha256:a9155b13325b2abef48e71de77bb8ac015412a566829f621d06bfae5c699b1b9"
     pullPolicy: IfNotPresent
   resources:
     requests:

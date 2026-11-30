@@ -1,7 +1,9 @@
 {{- include "upcloud-csi.validate" . -}}
 {{/*
-csi-upcloud-controller StatefulSet - vendored from UpCloud CSI v1.5.1
-setup-upcloud-csi.yaml. Image references and pod-level defaults are
+csi-upcloud-controller StatefulSet - vendored from UpCloud CSI v1.5.2
+setup-upcloud-csi.yaml (upstream switched to a Deployment in v1.5.2; this
+chart keeps the StatefulSet so an upgrade does not run two controllers side
+by side). Image references and pod-level defaults are
 exposed via values; sidecar args (csi-address, timeouts, leader-election)
 follow upstream, and controller.sidecarExtraArgs appends to each sidecar.
 */}}
@@ -194,22 +196,16 @@ spec:
             - "--endpoint=$(CSI_ENDPOINT)"
             - "--nodehost=$(NODE_ID)"
             - "--mode=monolith"
+            {{- with .Values.zone }}
+            - "--zone={{ . }}"
+            {{- end }}
             {{- with .Values.controller.extraArgs }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           env:
             - name: CSI_ENDPOINT
               value: unix:///var/lib/csi/sockets/pluginproxy/csi.sock
-            - name: UPCLOUD_USERNAME
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "upcloud-csi.secretName" . }}
-                  key: {{ .Values.credentials.usernameKey }}
-            - name: UPCLOUD_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "upcloud-csi.secretName" . }}
-                  key: {{ .Values.credentials.passwordKey }}
+            {{- include "upcloud-csi.credentialsEnv" . | nindent 12 }}
             - name: NODE_ID
               valueFrom:
                 fieldRef:

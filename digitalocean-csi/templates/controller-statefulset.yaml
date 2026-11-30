@@ -38,6 +38,10 @@ spec:
       priorityClassName: {{ . }}
       {{- end }}
       serviceAccountName: {{ include "digitalocean-csi.fullname" . }}-controller-sa
+      {{- with .Values.controller.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.controller.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -54,6 +58,8 @@ spec:
         - name: csi-provisioner
           image: {{ include "digitalocean-csi.image" (dict "image" .Values.images.provisioner "context" .) }}
           imagePullPolicy: {{ .Values.images.provisioner.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.controller.securityContext | nindent 12 }}
           args:
             - "--csi-address=$(ADDRESS)"
             - "--default-fstype=ext4"
@@ -69,6 +75,8 @@ spec:
         - name: csi-attacher
           image: {{ include "digitalocean-csi.image" (dict "image" .Values.images.attacher "context" .) }}
           imagePullPolicy: {{ .Values.images.attacher.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.controller.securityContext | nindent 12 }}
           args:
             - "--csi-address=$(ADDRESS)"
             - "--v={{ .Values.controller.logVerbosity }}"
@@ -85,6 +93,8 @@ spec:
         - name: csi-snapshotter
           image: {{ include "digitalocean-csi.image" (dict "image" .Values.images.snapshotter "context" .) }}
           imagePullPolicy: {{ .Values.images.snapshotter.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.controller.securityContext | nindent 12 }}
           args:
             - "--csi-address=$(ADDRESS)"
             - "--v={{ .Values.controller.logVerbosity }}"
@@ -99,6 +109,8 @@ spec:
         - name: csi-resizer
           image: {{ include "digitalocean-csi.image" (dict "image" .Values.images.resizer "context" .) }}
           imagePullPolicy: {{ .Values.images.resizer.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.controller.securityContext | nindent 12 }}
           args:
             - "--csi-address=$(ADDRESS)"
             - "--timeout=30s"
@@ -115,11 +127,16 @@ spec:
         - name: csi-do-plugin
           image: {{ include "digitalocean-csi.image" (dict "image" .Values.images.csiDriver "context" .) }}
           imagePullPolicy: {{ .Values.images.csiDriver.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.controller.securityContext | nindent 12 }}
           args:
             - "--endpoint=$(CSI_ENDPOINT)"
             - "--token=$(DIGITALOCEAN_ACCESS_TOKEN)"
             - "--url=$(DIGITALOCEAN_API_URL)"
             - "--default-volumes-page-size={{ .Values.controller.defaultVolumesPageSize }}"
+            {{- range .Values.controller.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
           env:
             - name: CSI_ENDPOINT
               value: unix:///var/lib/csi/sockets/pluginproxy/csi.sock

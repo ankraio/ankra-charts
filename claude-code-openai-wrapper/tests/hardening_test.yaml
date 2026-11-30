@@ -54,24 +54,160 @@ tests:
       hardening.allowInlineSecrets: true
       secrets.ANTHROPIC_API_KEY: ci-placeholder
       ingress.enabled: true
+      ingress.tls:
+        - secretName: wrapper-tls
+          hosts: [claude-wrapper.local]
     asserts:
       - failedTemplate:
-          errorPattern: "ingress.enabled=true requires an API_KEY"
+          errorPattern: "reachable beyond its namespace \\(ingress.enabled=true\\), so it requires an API_KEY"
 
-  - it: accepts an Ingress when the Secret is managed externally
+  - it: accepts an Ingress with an inline API_KEY and TLS
     set:
-      secrets.existingSecret: s
+      hardening.allowInlineSecrets: true
+      secrets.ANTHROPIC_API_KEY: ci-placeholder
+      secrets.API_KEY: ci-placeholder
       ingress.enabled: true
+      ingress.tls:
+        - secretName: wrapper-tls
+          hosts: [claude-wrapper.local]
     asserts:
       - hasDocuments:
           count: 0
 
-  - it: accepts an unauthenticated Ingress only with the waiver
+  - it: accepts an Ingress with TLS when the Secret is managed externally
+    set:
+      secrets.existingSecret: s
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: wrapper-tls
+          hosts: [claude-wrapper.local]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an Ingress without TLS
+    set:
+      secrets.existingSecret: s
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "ingress.enabled=true without ingress.tls"
+
+  - it: accepts an Ingress without TLS only with the waiver
+    set:
+      secrets.existingSecret: s
+      ingress.enabled: true
+      hardening.allowIngressWithoutTls: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: accepts an unauthenticated Ingress with the waiver
+    set:
+      hardening.allowInlineSecrets: true
+      hardening.allowUnauthenticatedAccess: true
+      secrets.ANTHROPIC_API_KEY: ci-placeholder
+      ingress.enabled: true
+      ingress.tls:
+        - secretName: wrapper-tls
+          hosts: [claude-wrapper.local]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: still honours the 0.2.x waiver name allowUnauthenticatedIngress
     set:
       hardening.allowInlineSecrets: true
       hardening.allowUnauthenticatedIngress: true
       secrets.ANTHROPIC_API_KEY: ci-placeholder
       ingress.enabled: true
+      ingress.tls:
+        - secretName: wrapper-tls
+          hosts: [claude-wrapper.local]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: requires an API_KEY when a LoadBalancer Service exposes the wrapper
+    set:
+      hardening.allowInlineSecrets: true
+      secrets.ANTHROPIC_API_KEY: ci-placeholder
+      service.type: LoadBalancer
+    asserts:
+      - failedTemplate:
+          errorPattern: "service.type=LoadBalancer\\), so it requires an API_KEY"
+
+  - it: requires an API_KEY when a NodePort Service exposes the wrapper
+    set:
+      hardening.allowInlineSecrets: true
+      secrets.ANTHROPIC_API_KEY: ci-placeholder
+      service.type: NodePort
+    asserts:
+      - failedTemplate:
+          errorPattern: "service.type=NodePort\\), so it requires an API_KEY"
+
+  - it: requires an API_KEY when the NetworkPolicy admits another namespace
+    set:
+      hardening.allowInlineSecrets: true
+      secrets.ANTHROPIC_API_KEY: ci-placeholder
+      networkPolicy.ingress.allowedNamespaces: [hermes]
+    asserts:
+      - failedTemplate:
+          errorPattern: "allowedNamespaces admits hermes\\), so it requires an API_KEY"
+
+  - it: requires an API_KEY when extra NetworkPolicy ingress rules are set
+    set:
+      hardening.allowInlineSecrets: true
+      secrets.ANTHROPIC_API_KEY: ci-placeholder
+      networkPolicy.ingress.extra:
+        - from:
+            - podSelector: {}
+    asserts:
+      - failedTemplate:
+          errorPattern: "networkPolicy.ingress.extra is set\\), so it requires an API_KEY"
+
+  - it: does not count the release namespace itself as exposure
+    set:
+      hardening.allowInlineSecrets: true
+      secrets.ANTHROPIC_API_KEY: ci-placeholder
+      networkPolicy.ingress.allowedNamespaces: [claude]
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses session mode on an exposed release
+    set:
+      auth.method: session
+      secrets.existingSecret: claude-session
+      networkPolicy.ingress.allowedNamespaces: [hermes]
+    asserts:
+      - failedTemplate:
+          errorPattern: "auth.method=session is for one person's own use"
+
+  - it: refuses session mode behind an Ingress even with hardening off
+    set:
+      hardening.enabled: false
+      auth.method: session
+      secrets.existingSecret: claude-session
+      ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "auth.method=session is for one person's own use"
+
+  - it: accepts session mode on an exposed release with the single-user waiver
+    set:
+      auth.method: session
+      secrets.existingSecret: claude-session
+      networkPolicy.ingress.allowedNamespaces: [hermes]
+      hardening.allowSessionModeExposure: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: accepts session mode for same-namespace callers
+    set:
+      auth.method: session
+      secrets.existingSecret: claude-session
     asserts:
       - hasDocuments:
           count: 0

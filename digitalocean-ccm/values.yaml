@@ -38,7 +38,7 @@ images:
     tag: ""
     # -- Image digest (sha256:...). When set, takes precedence over `tag`
     # and yields `registry/repository@sha256:...`. Recommended for production.
-    digest: "sha256:9eb9fc10d76be30fdeafa40ffd8c70625d2d2a5c414f4e71989e43d698d6b9be"
+    digest: "sha256:ac9eebb6b64c9fa68f248d83cb9b75ce40d77e31b52c53fade5dc35af1f305f5"
     # -- `IfNotPresent`, `Always`, or `Never`.
     pullPolicy: IfNotPresent
 
@@ -124,20 +124,28 @@ terminationGracePeriodSeconds: 30
 # -- Restrict revision history to keep etcd lean (upstream uses 2).
 revisionHistoryLimit: 2
 
-# -- Rolling update strategy.
+# -- Rolling update strategy. The default stops the old pod before the new
+# one starts: with `leaderElect: false` two CCMs must never run at once, and
+# on the host network a surge pod on the same node cannot bind `securePort`.
+# Raise `maxSurge` only together with `leaderElect: true` and `replicaCount > 1`.
 updateStrategy:
   type: RollingUpdate
   rollingUpdate:
-    maxSurge: 1
-    maxUnavailable: 0
+    maxSurge: 0
+    maxUnavailable: 1
 
-# -- Pod-level security context.
+# -- Pod-level security context. The upstream image runs as the distroless
+# `nonroot` user (65532).
 podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
   seccompProfile:
     type: RuntimeDefault
 
 # -- Container-level security context.
 securityContext:
+  runAsNonRoot: true
   allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   capabilities:
@@ -173,6 +181,34 @@ podDisruptionBudget:
   # -- One of `minAvailable` / `maxUnavailable` must be set.
   minAvailable: 1
   maxUnavailable: ""
+
+# -- Port of the CCM's HTTPS serving endpoint (`--secure-port`). It binds on
+# the host network, so it must be free on every node the CCM can land on.
+# The probes below call `/healthz` on it.
+securePort: 10258
+
+# -- Liveness probe against `/healthz` on `securePort`. Everything but
+# `enabled` is rendered as the container's livenessProbe.
+livenessProbe:
+  enabled: true
+  httpGet:
+    path: /healthz
+    scheme: HTTPS
+  initialDelaySeconds: 15
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 6
+
+# -- Readiness probe against `/healthz` on `securePort`. Everything but
+# `enabled` is rendered as the container's readinessProbe.
+readinessProbe:
+  enabled: true
+  httpGet:
+    path: /healthz
+    scheme: HTTPS
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
 
 # -- Logging verbosity (`--v=<n>` flag).
 logVerbosity: 2

@@ -3,14 +3,6 @@
 Image:
   {{ include "hermes-agent.image" . }}
 
-{{- if .Values.operator.enabled }}
-
-Operator-ready mode: this release renders {{ len .Values.operator.tenants }} HermesTenant
-resource(s) and no workload. A controller that reconciles hermes.ai/v1alpha1
-HermesTenant objects has to be running in the cluster for anything to start.
-
-  kubectl get hermestenants -A
-{{- else }}
 
 Watch it come up:
 
@@ -48,5 +40,4 @@ Network:
 
 WARNING: hardening.enabled=false - every render-time guardrail in this chart is
 switched off. Do not run this configuration in a shared or production cluster.
-{{- end }}
 {{- end }}

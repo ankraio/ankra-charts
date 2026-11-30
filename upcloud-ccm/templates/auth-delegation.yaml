@@ -1,0 +1,40 @@
+{{- /*
+The CCM's secure port authenticates and authorises every request outside
+/healthz, /readyz and /livez through the apiserver (TokenReview,
+SubjectAccessReview), and reads the requestheader client CA from
+kube-system/extension-apiserver-authentication. These are the two standard
+bindings a delegating server needs; without them every scrape of /metrics is
+refused.
+*/}}
+{{- if and .Values.rbac.create .Values.metrics.enabled .Values.metrics.authDelegation.enabled -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "upcloud-ccm.fullname" . }}-auth-delegator
+  labels:
+    {{- include "upcloud-ccm.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:auth-delegator
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "upcloud-ccm.serviceAccountName" . }}
+    namespace: {{ include "upcloud-ccm.namespace" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "upcloud-ccm.fullname" . }}-authentication-reader
+  namespace: kube-system
+  labels:
+    {{- include "upcloud-ccm.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: extension-apiserver-authentication-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "upcloud-ccm.serviceAccountName" . }}
+    namespace: {{ include "upcloud-ccm.namespace" . }}
+{{- end }}

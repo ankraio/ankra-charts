@@ -12,6 +12,98 @@ auto-bumps these.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
+### Upgrading
+
+- **New ServiceAccounts.** The snapshot-controller now runs as
+  `csi-upcloud-snapshot-controller-sa` and the (opt-in) snapshot validation
+  webhook as `csi-upcloud-snapshot-webhook-sa`; both used to run as
+  `csi-upcloud-controller-sa`. The chart creates them, so a default install
+  needs nothing. With `serviceAccount.create: false`, create both (or point
+  `serviceAccount.snapshotControllerName` / `snapshotWebhookName` at your own)
+  before upgrading, and bind them to the snapshot-controller and webhook
+  roles. The snapshot-controller pods roll once; the controller
+  ServiceAccount loses the snapshot-controller role.
+- **No Secret access for csi-provisioner and csi-snapshotter.** If any
+  StorageClass or VolumeSnapshotClass in the cluster (including ones this
+  chart does not manage) uses `csi.storage.k8s.io/*-secret-name` parameters
+  with this driver, set `rbac.secretParameters: true` before upgrading, or
+  provisioning and snapshots for that class fail with `forbidden`. The chart
+  refuses to render when a class it manages has such a parameter without it.
+- **Snapshot CronJob.** Users of `snapshotCronJob` who renamed the
+  StorageClasses through `storageClasses.<tier>.name` now get their PVCs
+  snapshotted; before, only classes named `upcloud-block-storage-*` were.
+  Set `snapshotCronJob.storageClassNames` to choose the classes explicitly.
+- **Snapshot CRDs unchanged.** external-snapshotter v8.7.1 ships the same
+  CRDs as v8.7.0, so `crds/` is unchanged and nothing needs applying.
+- To take the credentials off every node, set `zone` (see below). Nothing
+  changes until you do.
+
+### Security
+
+- **Sidecar patch releases, all by digest.** csi-provisioner v6.4.1,
+  csi-attacher v4.13.1, csi-resizer v2.3.1, csi-snapshotter and
+  snapshot-controller v8.7.1, csi-node-driver-registrar v2.18.1: rebuilt with
+  Go 1.26.11 for CVE-2026-97054 and CVE-2026-111943. The sidecars, the
+  snapshot validation webhook, the `alpine/k8s` hook and CronJob image and
+  the `helm test` busybox image are now pinned by digest (each `tag` stays
+  as documentation; clearing `digest` falls back to it).
+- **No cluster-wide Secret reads.** csi-provisioner and csi-snapshotter had
+  Secret `get`/`list` in every namespace, inherited from UpCloud's RBAC,
+  though the chart's classes reference no Secrets. The rule is now rendered
+  only with `rbac.secretParameters: true`.
+- **One ServiceAccount per component.** The snapshot-controller and the
+  snapshot validation webhook no longer share the controller ServiceAccount,
+  which carries the provisioner, attacher, resizer and snapshotter roles.
+- **Credentials off the nodes.** New `zone` value: when set, the node
+  DaemonSet runs the plugin with `--mode=node --zone=<zone>`, which never
+  calls the UpCloud API, and passes it no credentials. The controller gets
+  `--zone` too. Without `zone` the behaviour is unchanged (monolith mode,
+  credentials on every node, needed to look the zone up).
+
+### Added
+
+- **API token auth.** `credentials.token` renders a Secret holding only the
+  token; `credentials.authMethod: token` with `credentials.tokenKey` reads it
+  from an existing Secret. With token auth the driver gets only
+  `UPCLOUD_TOKEN`, and username and password are no longer required. The
+  README documents a storage-only UpCloud sub-account.
+
+### Changed
+
+- **UpCloud CSI driver v1.5.2** (pinned by digest): a disk can be detached
+  from a stopped server. Upstream also moved its controller from a
+  StatefulSet to a Deployment; this chart keeps the StatefulSet for now so an
+  upgrade never runs two controllers side by side.
+- `vendor/` holds only v1.5.2 (v1.4.0 was byte-identical to v1.5.1, and
+  neither is referenced any more).
+
+### Fixed
+
+- **Snapshot CronJob rotation could delete every good snapshot.** It deleted
+  the oldest snapshots right after creating a new one, without checking that
+  the new one became `readyToUse`, so `retentionCount` failed runs left no
+  usable snapshot. It now waits (bounded by the new
+  `snapshotCronJob.readyTimeoutSeconds`, default 600) for each new snapshot,
+  rotates a PVC only when its new snapshot is ready, keeps the newest
+  `retentionCount` READY snapshots, and never deletes anything for a PVC
+  whose snapshot failed.
+- **One failing PVC aborted the whole run** under `set -eu`. Failures are now
+  counted per PVC, the run continues, and it exits non-zero at the end. A
+  container restart in the same Job reuses the snapshots already taken
+  instead of taking them again.
+- **PVC names over 63 characters** produced an invalid label and the
+  snapshot was never created. The label now holds a 52-character prefix plus
+  a 10-character hash; the full name is in the
+  `upcloud-csi.ankra.io/source-pvc-name` annotation. Shorter names keep the
+  same label, so existing snapshots stay in rotation.
+- **Renamed StorageClasses were skipped** because the CronJob matched the
+  hard-coded `upcloud-block-storage-` prefix. It now matches the class names
+  the chart renders, or `snapshotCronJob.storageClassNames`.
+- `artifacthub.io/images` lists exactly the images a default install renders
+  (the opt-in webhook image is gone from it), with digests.
+
 ## [0.5.0] - 2026-11-13
 
 ### Security

@@ -13,12 +13,18 @@ Renders empty when no MCP server is declared, so callers can gate on it.
 {{- end -}}
 
 {{- /*
-The agent validates mcp.json strictly: the document carries exactly $schema and
-mcpServers, and anything else is rejected as an invalid top-level shape.
+config.values as JSON, with mcp.servers merged into mcp_servers. Hermes reads
+MCP servers only from the mcp_servers key of config.yaml; the mcp.json that
+chart 0.3.x wrote into HERMES_HOME was never read by the agent.
 */ -}}
-{{- define "hermes-agent.mcpJson" -}}
+{{- define "hermes-agent.configValues" -}}
+{{- $config := deepCopy (.Values.config.values | default dict) -}}
 {{- $servers := (.Values.mcp | default dict).servers | default dict -}}
-{{- dict "$schema" "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json" "mcpServers" $servers | toPrettyJson -}}
+{{- if gt (len $servers) 0 -}}
+{{- $existing := $config.mcp_servers | default dict -}}
+{{- $_ := set $config "mcp_servers" (mergeOverwrite (deepCopy $existing) (deepCopy $servers)) -}}
+{{- end -}}
+{{- $config | toJson -}}
 {{- end -}}
 
 {{- define "hermes-agent.cdpImage" -}}
@@ -90,8 +96,19 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-config" (include "hermes-agent.fullname" .) | trunc 63 | trimSuffix "-" -}}
 {{- end -}}
 
-{{- define "hermes-agent.bootstrapConfigMapName" -}}
-{{- default (include "hermes-agent.configMapName" .) .Values.bootstrap.existingConfigMap -}}
+{{/*
+The chart-managed bootstrap Secret keeps the name the ConfigMap had, so the
+object an operator looks for is still <fullname>-config.
+*/}}
+{{- define "hermes-agent.bootstrapSecretName" -}}
+{{- include "hermes-agent.configMapName" . -}}
+{{- end -}}
+
+{{/*
+True when the bootstrap files come from an object this release does not own.
+*/}}
+{{- define "hermes-agent.bootstrapSourceExternal" -}}
+{{- if or .Values.bootstrap.existingSecret .Values.bootstrap.existingConfigMap -}}true{{- end -}}
 {{- end -}}
 
 {{- define "hermes-agent.generatedSecretName" -}}
@@ -307,4 +324,66 @@ otherwise every enabled listener contributes its configured port.
 {{- else -}}
 {{- fail "service.enabled=true with either explicit service.ports entries or an enabled apiServer/webhook/telegramWebhook listener is required for ingress or virtualService routing" -}}
 {{- end -}}
+{{- end -}}
+
+{{/*
+True when a package spec names an exact version: name@1.2.3 / @scope/name@1.2.3
+for npm, name==1.2.3 or name@1.2.3 for uvx. Tags (latest, next), ranges and a
+bare name are not pins: they resolve to whatever the registry serves that day.
+*/}}
+{{- define "hermes-agent.isPinnedPackage" -}}
+{{- $spec := . | toString | trim -}}
+{{- if regexMatch "^(@[A-Za-z0-9._~-]+/)?[A-Za-z0-9._~-]+(\\[[A-Za-z0-9,._-]+\\])?(@|==)v?[0-9]+\\.[0-9]+\\.[0-9]+([-+][0-9A-Za-z.+-]+)?$" $spec -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Packages that this release fetches from a public registry at pod start without
+an exact version, as a JSON array of "<where>: <spec>". Covers npm.packages and
+every mcp.servers entry launched through npx, bunx, pnpx or uvx: for those the
+package is each --package/-p value, or else the first positional argument.
+*/}}
+{{- define "hermes-agent.unpinnedPackages" -}}
+{{- $found := list -}}
+{{- if .Values.npm.enabled -}}
+{{- range $package := .Values.npm.packages | default list -}}
+{{- if not (include "hermes-agent.isPinnedPackage" $package) -}}
+{{- $found = append $found (printf "npm.packages: %s" $package) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $runners := list "npx" "bunx" "pnpx" "uvx" -}}
+{{- range $name, $server := (.Values.mcp | default dict).servers | default dict -}}
+{{- if kindIs "map" $server -}}
+{{- $command := base ($server.command | default "" | toString) -}}
+{{- if has $command $runners -}}
+{{- $packages := list -}}
+{{- $positional := list -}}
+{{- $takeNext := false -}}
+{{- range $arg := $server.args | default list -}}
+{{- $arg = $arg | toString -}}
+{{- if $takeNext -}}
+{{- $packages = append $packages $arg -}}
+{{- $takeNext = false -}}
+{{- else if or (eq $arg "-p") (eq $arg "--package") (eq $arg "--from") (eq $arg "--with") -}}
+{{- $takeNext = true -}}
+{{- else if hasPrefix "--package=" $arg -}}
+{{- $packages = append $packages (trimPrefix "--package=" $arg) -}}
+{{- else if hasPrefix "--from=" $arg -}}
+{{- $packages = append $packages (trimPrefix "--from=" $arg) -}}
+{{- else if not (hasPrefix "-" $arg) -}}
+{{- $positional = append $positional $arg -}}
+{{- end -}}
+{{- end -}}
+{{- if and (eq (len $packages) 0) (gt (len $positional) 0) -}}
+{{- $packages = list (first $positional) -}}
+{{- end -}}
+{{- range $package := $packages -}}
+{{- if not (include "hermes-agent.isPinnedPackage" $package) -}}
+{{- $found = append $found (printf "mcp.servers.%s (%s): %s" $name $command $package) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $found | toJson -}}
 {{- end -}}

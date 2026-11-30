@@ -14,10 +14,15 @@ parameter zone.
 {{- end }}
 {{- if .Values.bucketAccessClass.enabled }}
 BucketAccessClass: {{ .Values.bucketAccessClass.name }} (authenticationType Key)
+{{- else }}
+No BucketAccessClass was created (bucketAccessClass.enabled is false).
 {{- end }}
 {{- end }}
 
-Every BucketAccess in a zone gets the same key: the Ankra Cloud account's one S3 key there, which opens every bucket
-of the account in that zone.
+WARNING: every BucketAccess in a zone gets the same key: the Ankra Cloud account's one S3 key there, which reads and
+writes every bucket of the account in that zone, backup buckets and buckets created outside Kubernetes included.
+Whoever may create a BucketAccess with a class of driver cosi.ankra.cloud, in any namespace, gets that key. Allow the
+create verb on objectstorage.k8s.io bucketaccesses only to those who may hold it, and use a separate Ankra Cloud
+account for workloads that must not see each other's objects.
 
 Check the driver: kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/name=ankra-cloud-cosi

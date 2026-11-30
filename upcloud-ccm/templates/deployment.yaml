@@ -108,16 +108,7 @@ spec:
             {{- toYaml . | nindent 12 }}
             {{- end }}
           env:
-            - name: UPCLOUD_USERNAME
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "upcloud-ccm.secretName" . }}
-                  key: {{ .Values.credentials.usernameKey }}
-            - name: UPCLOUD_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "upcloud-ccm.secretName" . }}
-                  key: {{ .Values.credentials.passwordKey }}
+            {{- include "upcloud-ccm.credentialsEnv" . | trim | nindent 12 }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

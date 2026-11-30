@@ -179,31 +179,46 @@ helm registry login ghcr.io -u <github-user> -p <github-pat-with-read:packages>
 
 ## Verifying a published chart
 
-Charts pushed to GHCR are signed with [cosign](https://docs.sigstore.dev/) using
-keyless GitHub OIDC - there is no long-lived signing key to steal - and carry an
-SPDX SBOM attestation. The identity in the certificate is the workflow that
-published them.
+Charts are signed with [cosign](https://docs.sigstore.dev/) using keyless
+GitHub OIDC - there is no long-lived signing key to steal. The certificate
+identity is the exact workflow file that published the chart, on `main`, so
+verify against that identity rather than a pattern: a pattern such as
+`^https://github\.com/ankraio/ankra-charts/` would also accept a signature
+made by any other workflow, on any branch, in this repository.
+
+| Channel | Signed by (`--certificate-identity`) |
+|---|---|
+| GHCR (`oci://ghcr.io/ankraio/ankra-charts/<chart>`) | `https://github.com/ankraio/ankra-charts/.github/workflows/charts-publish.yml@refs/heads/main` |
+| GitHub Pages (`helm repo add ankra https://ankraio.github.io/ankra-charts`) | `https://github.com/ankraio/ankra-charts/.github/workflows/charts-pages.yml@refs/heads/main` |
+
+The issuer is always `https://token.actions.githubusercontent.com`.
+
+Charts pushed to GHCR also carry an SPDX SBOM attestation. cosign takes the
+registry reference without the `oci://` prefix Helm uses:
 
 ```bash
-cosign verify oci://ghcr.io/ankraio/ankra-charts/<chart>:<version> \
-  --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
+cosign verify ghcr.io/ankraio/ankra-charts/<chart>:<version> \
+  --certificate-identity https://github.com/ankraio/ankra-charts/.github/workflows/charts-publish.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 cosign verify-attestation --type spdxjson \
-  oci://ghcr.io/ankraio/ankra-charts/<chart>:<version> \
-  --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
+  ghcr.io/ankraio/ankra-charts/<chart>:<version> \
+  --certificate-identity https://github.com/ankraio/ankra-charts/.github/workflows/charts-publish.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 The GitHub Pages repo publishes a cosign bundle beside every package, so
-`helm repo add` consumers can verify the same way:
+`helm repo add` consumers can verify the same way. A published version is never
+re-packaged or re-signed, so a package and its bundle stay byte-identical for
+as long as they are listed. (A few early versions predate Pages signing and
+have no bundle.)
 
 ```bash
 curl -fsSLO https://ankraio.github.io/ankra-charts/<chart>-<version>.tgz
 curl -fsSLO https://ankraio.github.io/ankra-charts/<chart>-<version>.tgz.cosign.bundle
 cosign verify-blob <chart>-<version>.tgz \
   --bundle <chart>-<version>.tgz.cosign.bundle \
-  --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
+  --certificate-identity https://github.com/ankraio/ankra-charts/.github/workflows/charts-pages.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

@@ -10,6 +10,39 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-30
+
+### Security
+
+- The `ankra-objects-key` BucketAccessClass is no longer created by default
+  (`bucketAccessClass.enabled: false`). Every BucketAccess of it gets the
+  account's one S3 key in its zone, which opens every bucket of the account
+  there, backup buckets included, so anyone allowed to create a BucketAccess in
+  any namespace got all of them. NOTES and the README warn about it and say how
+  to restrict who may create BucketAccesses.
+- The driver's Secret rule drops `list`, `watch` and `patch`: the
+  objectstorage sidecar v0.2.2 only gets, creates, updates and deletes the
+  Secret a BucketAccess names. The rule stays cluster-wide because that Secret
+  is written in the BucketAccess's namespace.
+
+### Added
+
+- `values.schema.json` types every value the chart reads; unknown keys are
+  still accepted.
+- helm-unittest suites for the classes, the RBAC and the Deployment (`tests/`,
+  left out of the package).
+
+Source: ankraio/ankra-cloud-csi#19.
+
+### Upgrading
+
+- Upgrading removes the `ankra-objects-key` BucketAccessClass. New
+  BucketAccesses of it stop being granted; existing ones keep their Secrets,
+  and since revoking does nothing, rotate the zone's key
+  (`POST /v1/object-storage/{zone}/rotate-keys`) to cut them off. To keep the
+  class, set `bucketAccessClass.enabled=true` and restrict who may create
+  BucketAccesses first.
+
 ## [0.1.0] - 2026-11-10
 
 ### Added
