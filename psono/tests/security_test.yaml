@@ -1,0 +1,190 @@
+suite: security defaults
+templates:
+  - templates/server_deployment.yaml
+  - templates/web_client_deployment.yaml
+  - templates/web_client_configmap.yaml
+  - templates/admin_client_deployment.yaml
+  - templates/admin_configmap.yaml
+  - templates/server_service_account.yaml
+  - templates/web_client_service_account.yaml
+  - templates/admin_client_service_account.yaml
+release:
+  name: psono
+set:
+  base_url: https://psono.example.com
+  domain: example.com
+  adminClient.enabled: true
+tests:
+  - it: pins every image by digest
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: psono/psono-server:7.5.12@sha256:7266c3abff14665053b297698704684c74a30b4cca77a768e815dcc0ad7bdf85
+        template: templates/server_deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: psono/psono-client:4.9.9@sha256:049c9bc81d7ad1e184432be58fd86755ef5e3fad1bc00ff9d559d7b3079fba45
+        template: templates/web_client_deployment.yaml
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: psono/psono-admin-client:1.10.6@sha256:b332485d69219212e5e85e0324f22d47b3ef8577c060c0783dcee1cc0b373519
+        template: templates/admin_client_deployment.yaml
+
+  - it: mounts no ServiceAccount token in any pod
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+        template: templates/server_deployment.yaml
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+        template: templates/web_client_deployment.yaml
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+        template: templates/admin_client_deployment.yaml
+
+  - it: creates ServiceAccounts without token automount
+    asserts:
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+        template: templates/server_service_account.yaml
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+        template: templates/web_client_service_account.yaml
+      - equal:
+          path: automountServiceAccountToken
+          value: false
+        template: templates/admin_client_service_account.yaml
+
+  - it: runs the server as uid 0 with only NET_BIND_SERVICE, no escalation and a read-only root
+    template: templates/server_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value:
+            - ALL
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.add
+          value:
+            - NET_BIND_SERVICE
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tmp
+            mountPath: /tmp
+
+  - it: runs the web client as the unprivileged nginx user with a read-only root
+    template: templates/web_client_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 101
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value:
+            - ALL
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext.capabilities.add
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value:
+            - nginx
+            - -g
+            - daemon off;
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8080
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /usr/share/nginx/html/config.json
+            subPath: config.json
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /etc/nginx/nginx.conf
+            subPath: nginx.conf
+            readOnly: true
+
+  - it: runs the admin client as the unprivileged nginx user with a read-only root
+    template: templates/admin_client_deployment.yaml
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].ports[0].containerPort
+          value: 8080
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /usr/share/nginx/html/portal/config.json
+            subPath: config.json
+            readOnly: true
+
+  - it: gives nginx an unprivileged config that listens on the container port
+    template: templates/web_client_configmap.yaml
+    set:
+      webclient.containerPort: 8081
+    asserts:
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: 'listen\s+8081;'
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: 'pid\s+/tmp/nginx.pid;'
+      - notMatchRegex:
+          path: data["nginx.conf"]
+          pattern: '(?m)^\s*user\s'
+
+  - it: keeps the admin portal's SPA fallback in its nginx config
+    template: templates/admin_configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["nginx.conf"]
+          pattern: 'try_files \$uri /portal/index.html;'
+
+  - it: blanks the service-worker loader when asked
+    template: templates/web_client_deployment.yaml
+    set:
+      webclient.disableServiceWorker: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /usr/share/nginx/html/js/service-worker-load.js
+            subPath: service-worker-load.js
+            readOnly: true

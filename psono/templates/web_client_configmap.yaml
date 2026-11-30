@@ -20,4 +20,9 @@ data:
       "disable_download_bar": {{ .Values.webclient.disable_download_bar }},
       "authentication_methods": {{ toJson .Values.webclient.authentication_methods }}
     }
+  nginx.conf: |
+    {{- include "psono.nginxConf" (dict "port" .Values.webclient.containerPort "tryFiles" "") | nindent 4 }}
+  {{- if .Values.webclient.disableServiceWorker }}
+  service-worker-load.js: ""
+  {{- end }}
 {{- end }}

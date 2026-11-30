@@ -25,17 +25,25 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "webclient.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.webclient.serviceAccount.automountServiceAccountToken }}
       securityContext:
         {{- toYaml .Values.webclient.podSecurityContext | nindent 8 }}
       containers:
         - name: webclient
           securityContext:
             {{- toYaml .Values.webclient.securityContext | nindent 12 }}
-          image: "{{ .Values.webclient.image.repository }}:{{ .Values.webclient.image.tag }}"
+          image: {{ include "psono.image" .Values.webclient.image | quote }}
           imagePullPolicy: {{ .Values.webclient.image.pullPolicy }}
+          # nginx with the chart's unprivileged config instead of the image's
+          # /root/cmd.sh, which writes config.json into the image filesystem
+          # and needs root. config.json is mounted from the ConfigMap instead.
+          command:
+            - nginx
+            - -g
+            - daemon off;
           ports:
             - name: http
-              containerPort: 80
+              containerPort: {{ .Values.webclient.containerPort }}
               protocol: TCP
           livenessProbe:
             httpGet:
@@ -47,20 +55,35 @@ spec:
               port: http
           resources:
             {{- toYaml .Values.webclient.resources | nindent 12 }}
+          {{- with .Values.webclient.env }}
           env:
-            - name: PSONO_WEBCLIENT_CONFIG_JSON
-              valueFrom:
-                configMapKeyRef:
-                  name: {{ include "webclient.fullname" . }}
-                  key: config.json
-            {{- range $key, $val := .Values.webclient.env }}
+            {{- range $key, $val := . }}
             - name: {{ $key | quote }}
               value: {{ $val | quote }}
             {{- end }}
-          {{- with .Values.webclient.extraVolumeMounts }}
-          volumeMounts:
-            {{- toYaml . | nindent 12 }}
           {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/nginx.conf
+              subPath: nginx.conf
+              readOnly: true
+            - name: config
+              mountPath: /usr/share/nginx/html/config.json
+              subPath: config.json
+              readOnly: true
+            {{- if .Values.webclient.disableServiceWorker }}
+            - name: config
+              mountPath: /usr/share/nginx/html/js/service-worker-load.js
+              subPath: service-worker-load.js
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+            - name: cache
+              mountPath: /var/cache/nginx
+            {{- with .Values.webclient.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
       {{- with .Values.webclient.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -73,8 +96,15 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.webclient.extraVolumes }}
       volumes:
+        - name: config
+          configMap:
+            name: {{ include "webclient.fullname" . }}
+        - name: tmp
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+        {{- with .Values.webclient.extraVolumes }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
 {{- end }}
