@@ -1,5 +1,9 @@
-> **Vendored by Ankra** from [`clastix/kamaji`](https://github.com/clastix/kamaji) `charts/kamaji` at tag `26.11.4-edge` (commit `60204b0`), Apache-2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
-> Chart version `26.11.4`, image pinned to `26.11.4-edge`. The `kamaji-etcd` subchart is removed, `defaultDatastoreName` defaults to `""`, telemetry is off, and `artifacthub.io/images` names the controller image. Re-vendor with `scripts/sync-kamaji.sh <tag>`; the upstream text below is unchanged.
+> **Vendored by Ankra** from [`clastix/kamaji`](https://github.com/clastix/kamaji) `charts/kamaji` at tag `26.11.5-edge` (commit `9241603`), Apache-2.0 (see [LICENSE](LICENSE) and [NOTICE](NOTICE)).
+> Chart version `26.11.5`, image `docker.io/clastix/kamaji:26.11.5-edge` pinned by digest `sha256:9565713e82f2188184f5f4feb6fdb5121706ed65cd535a707311c24a435b095c`.
+>
+> **This is an edge build.** Open-source Kamaji publishes only edge builds, which upstream labels as intended for testing and evaluation; version-pinned stable releases are sold on subscription by CLASTIX. Every version of this chart is therefore an edge build. Ankra's support stance: Ankra pins a tested edge build by digest, moves to a newer one deliberately after testing it (never automatically), and supports the edge build it ships; upstream support for edge builds is community best effort, and upstream marks a release "not recommended" when a bug is found after it ships.
+>
+> Ankra's changes to the upstream chart: the `kamaji-etcd` subchart is removed and `defaultDatastoreName` defaults to `""`, telemetry is off, the image is pinned by digest and pulled `IfNotPresent`, both containers drop all capabilities and run non-root with the `RuntimeDefault` seccomp profile, the controller has a read-only root filesystem, its plain-text metrics listener binds to `127.0.0.1:8080` (set `metricsBindAddress: ":8080"` and `extraArgs: [--metrics-secure]` to scrape it over authenticated HTTPS), and `artifacthub.io/images` names the controller image. Re-vendor with `scripts/sync-kamaji.sh <tag>`; the upstream text below is unchanged.
 
 # kamaji
 

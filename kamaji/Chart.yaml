@@ -1,6 +1,6 @@
 apiVersion: v2
-appVersion: "26.11.4-edge"
-description: Kamaji is the Hosted Control Plane Manager for Kubernetes.
+appVersion: "26.11.5-edge"
+description: "Kamaji is the Hosted Control Plane Manager for Kubernetes. Edge build 26.11.5-edge - open-source Kamaji publishes only edge builds, and Ankra pins a tested edge build by digest."
 home: https://github.com/clastix/kamaji
 icon: https://github.com/clastix/kamaji/raw/master/assets/logo-colored.png
 kubeVersion: ">=1.21.0-0"
@@ -17,11 +17,12 @@ name: kamaji
 sources:
 - https://github.com/clastix/kamaji
 type: application
-version: 26.11.4
+version: 26.11.5
 annotations:
+  ankra.io/upstream-channel: edge
   artifacthub.io/images: |
     - name: kamaji
-      image: docker.io/clastix/kamaji:26.11.4-edge
+      image: docker.io/clastix/kamaji:26.11.5-edge@sha256:9565713e82f2188184f5f4feb6fdb5121706ed65cd535a707311c24a435b095c
       platforms:
         - linux/amd64
         - linux/arm64
@@ -47,5 +48,9 @@ annotations:
   artifacthub.io/operator: "true"
   artifacthub.io/operatorCapabilities: "full lifecycle"
   artifacthub.io/changes: |
-    - kind: added
-      description: Releasing latest chart at every push
+    - kind: changed
+      description: Vendored from clastix/kamaji charts/kamaji at the edge tag 26.11.5-edge; the controller image is pinned by digest and pulled IfNotPresent.
+    - kind: security
+      description: Containers drop all capabilities and run non-root with the RuntimeDefault seccomp profile; the controller has a read-only root filesystem and its unauthenticated metrics listener binds to 127.0.0.1.
+    - kind: removed
+      description: The kamaji-etcd subchart, the default datastore and telemetry are removed or off.

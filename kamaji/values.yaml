@@ -8,9 +8,12 @@ replicaCount: 1
 image:
   # -- The container image of the Kamaji controller.
   repository: clastix/kamaji
-  pullPolicy: Always
+  pullPolicy: IfNotPresent
   # -- Overrides the image tag whose default is the chart appVersion.
-  tag: "26.11.4-edge"
+  tag: "26.11.5-edge"
+  # -- Digest the tag resolved to when Ankra vendored this chart. When set, the image
+  # reference is `repository:tag@digest`, so a re-pushed edge tag cannot change what runs.
+  digest: "sha256:9565713e82f2188184f5f4feb6fdb5121706ed65cd535a707311c24a435b095c"
 
 # -- A list of extra arguments to add to the kamaji controller default ones
 extraArgs: []
@@ -38,8 +41,12 @@ readinessProbe:
   initialDelaySeconds: 5
   periodSeconds: 10
 
-# -- The address the metric endpoint binds to. (default ":8080")
-metricsBindAddress: ":8080"
+# -- The address the metric endpoint binds to. Upstream's default is ":8080": plain HTTP
+# with no authentication, reachable by every pod in the cluster. Ankra binds it to the
+# loopback address. To scrape it, set ":8080" and add "--metrics-secure" to extraArgs:
+# the endpoint is then HTTPS and needs a bearer token allowed by the kamaji-metrics-reader
+# ClusterRole (the bundled ServiceMonitor scrapes plain HTTP and does not do that).
+metricsBindAddress: "127.0.0.1:8080"
 
 imagePullSecrets: []
 nameOverride: ""
@@ -60,16 +67,21 @@ podAnnotations: {}
 # -- The securityContext to apply to the Kamaji controller pods.
 podSecurityContext:
   runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
 
 # -- The securityContext to apply to the Kamaji controller container only. It does not apply to the Kamaji RBAC proxy container.
 securityContext:
   allowPrivilegeEscalation: false
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+  capabilities:
+    drop:
+    - ALL
+  # The controller writes only under /tmp, an emptyDir.
+  readOnlyRootFilesystem: true
+  # The image runs as uid 65532 (ko's nonroot user).
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
 
 resources:
   limits:
@@ -129,6 +141,8 @@ kubeconfigGenerator:
   # -- The securityContext to apply to the Kubeconfig Generator controller pods.
   podSecurityContext:
     runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
   # -- The name of the service account to use. If not set, the root Kamaji one will be used.
   serviceAccountOverride: ""
   # -- The address the probe endpoint binds to.
@@ -150,12 +164,13 @@ kubeconfigGenerator:
   # -- The securityContext to apply to the Kubeconfig Generator controller container only.
   securityContext:
     allowPrivilegeEscalation: false
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
+    capabilities:
+      drop:
+      - ALL
+    # Not read-only: this Deployment mounts no writable scratch volume.
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
   # -- Kubernetes node selector rules to schedule Kubeconfig Generator controller
   nodeSelector: {}
   # -- Kubernetes node taints that the Kubeconfig Generator controller pods would tolerate

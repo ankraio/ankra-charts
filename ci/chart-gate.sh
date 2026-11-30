@@ -323,6 +323,7 @@ CHECK
     chart=kamaji
     section "helm lint --strict ${chart}"
     helm lint --strict "${chart}"
+    unittest_if_present "${chart}"
 
     section "the vendored chart matches upstream clastix/kamaji at its appVersion tag"
     tag="$(yq -r '.appVersion' "${chart}/Chart.yaml")"
@@ -333,6 +334,11 @@ CHECK
     fi
     if [[ "$(yq -r '.image.tag' "${chart}/values.yaml")" != "${tag}" ]]; then
       echo "values.yaml image.tag is not pinned to ${tag}" >&2
+      exit 1
+    fi
+    digest="$(yq -r '.image.digest // ""' "${chart}/values.yaml")"
+    if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      echo "values.yaml image.digest is not a sha256 digest: '${digest}'" >&2
       exit 1
     fi
     if [[ "$(yq -r '.dependencies // [] | length' "${chart}/Chart.yaml")" != 0 || -e "${chart}/Chart.lock" || -e "${chart}/charts" ]]; then
@@ -362,8 +368,8 @@ CHECK
     section "every container runs the pinned image, no default datastore, telemetry off"
     for rendered_file in "${rendered}/${chart}"-*.yaml; do
       images="$(yq -r 'select(.kind == "Deployment") | .spec.template.spec.containers[].image' "${rendered_file}" | { grep -vx -- '---' || true; } | sort -u)"
-      if [[ "${images}" != "clastix/kamaji:${tag}" ]]; then
-        echo "$(basename "${rendered_file}") runs ${images}, not clastix/kamaji:${tag}" >&2
+      if [[ "${images}" != "clastix/kamaji:${tag}@${digest}" ]]; then
+        echo "$(basename "${rendered_file}") runs ${images}, not clastix/kamaji:${tag}@${digest}" >&2
         exit 1
       fi
       arguments="$(yq -r 'select(.kind == "Deployment" and .metadata.name == "ci-kamaji") | .spec.template.spec.containers[].args[]' "${rendered_file}" | { grep -vx -- '---' || true; })"
