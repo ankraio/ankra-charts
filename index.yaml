@@ -2588,6 +2588,68 @@ entries:
     version: 0.1.0
   kamaji:
   - annotations:
+      ankra.io/upstream-channel: edge
+      artifacthub.io/changes: |
+        - kind: changed
+          description: Vendored from clastix/kamaji charts/kamaji at the edge tag 26.11.5-edge; the controller image is pinned by digest and pulled IfNotPresent.
+        - kind: security
+          description: Containers drop all capabilities and run non-root with the RuntimeDefault seccomp profile; the controller has a read-only root filesystem and its unauthenticated metrics listener binds to 127.0.0.1.
+        - kind: removed
+          description: The kamaji-etcd subchart, the default datastore and telemetry are removed or off.
+      artifacthub.io/crds: |
+        - kind: TenantControlPlane
+          version: v1alpha1
+          name: tenantcontrolplanes.kamaji.clastix.io
+          displayName: TenantControlPlane
+          description: TenantControlPlane defines the desired state for a Control Plane backed by Kamaji.
+        - kind: DataStore
+          version: v1alpha1
+          name: datastores.kamaji.clastix.io
+          displayName: DataStore
+          description: DataStores is holding all the required details to communicate with a Datastore, such as etcd, MySQL, PostgreSQL, and NATS.
+      artifacthub.io/images: |
+        - name: kamaji
+          image: docker.io/clastix/kamaji:26.11.5-edge@sha256:9565713e82f2188184f5f4feb6fdb5121706ed65cd535a707311c24a435b095c
+          platforms:
+            - linux/amd64
+            - linux/arm64
+      artifacthub.io/links: |
+        - name: CLASTIX
+          url: https://clastix.io
+        - name: support
+          url: https://clastix.io/support
+      artifacthub.io/operator: "true"
+      artifacthub.io/operatorCapabilities: full lifecycle
+      catalog.cattle.io/certified: partner
+      catalog.cattle.io/display-name: Kamaji
+      catalog.cattle.io/release-name: kamaji
+    apiVersion: v2
+    appVersion: 26.11.5-edge
+    created: "2026-11-30T14:40:09.221476392Z"
+    description: Kamaji is the Hosted Control Plane Manager for Kubernetes. Edge build
+      26.11.5-edge - open-source Kamaji publishes only edge builds, and Ankra pins
+      a tested edge build by digest.
+    digest: 2f275334775623e0cae0c97a9607732e243bdee20e671671bf7515ab5f7312e6
+    home: https://github.com/clastix/kamaji
+    icon: https://github.com/clastix/kamaji/raw/master/assets/logo-colored.png
+    kubeVersion: '>=1.21.0-0'
+    maintainers:
+    - email: dario@tranchitella.eu
+      name: Dario Tranchitella
+      url: https://clastix.io
+    - email: me@maxgio.it
+      name: Massimiliano Giovagnoli
+    - email: me@bsctl.io
+      name: Adriano Pezzuto
+      url: https://clastix.io
+    name: kamaji
+    sources:
+    - https://github.com/clastix/kamaji
+    type: application
+    urls:
+    - https://ankraio.github.io/ankra-charts/kamaji-26.11.5.tgz
+    version: 26.11.5
+  - annotations:
       artifacthub.io/changes: |
         - kind: added
           description: Releasing latest chart at every push
@@ -3919,4 +3981,4 @@ entries:
     urls:
     - https://ankraio.github.io/ankra-charts/upcloud-csi-0.3.0.tgz
     version: 0.3.0
-generated: "2026-11-30T14:36:45.636352248Z"
+generated: "2026-11-30T14:40:09.217548272Z"
