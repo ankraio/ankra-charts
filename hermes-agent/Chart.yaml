@@ -2,8 +2,8 @@ apiVersion: v2
 name: hermes-agent
 description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root, egress-restricted by default, with managed-secret and supply-chain guardrails.
 type: application
-version: 0.4.0
-appVersion: "v0.23.5"
+version: 0.4.1
+appVersion: "v2026.9.24"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
@@ -52,7 +52,7 @@ annotations:
     url: https://github.com/ankraio/ankra-charts#verifying-a-published-chart
   artifacthub.io/images: |
     - name: hermes-agent
-      image: docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
+      image: docker.io/nousresearch/hermes-agent:v2026.9.24@sha256:fca358f12efd65bfaaca05884166f15c0e2788375ca30d77061ac1ebc96452b7
   artifacthub.io/changes: |
     - kind: changed
       description: "Hermes v0.23.5 (from v2026.8.27), pinned by multi-arch index digest. The bundled Chromium gets --no-sandbox via config.values.browser.chromium_args, boot-time plugin installs stay off (HERMES_DISABLE_LAZY_INSTALLS=1 unless lazyInstalls.enabled or camofox.enabled), the CDP sidecar is wired with BROWSER_CDP_URL, and the removed security.tirith_* keys are gone."
