@@ -1988,6 +1988,62 @@ entries:
   - annotations:
       artifacthub.io/category: networking
       artifacthub.io/changes: |
+        - kind: changed
+          description: Gateway API v1.5.1 -> v1.7.0 standard channel. Served and storage versions of every existing CRD are unchanged; HTTPRoute retry configuration, BackendTLSPolicy SANs and TLS options and TLSRoute mixed mode are now standard, and HTTPRoute/GRPCRoute rule names must be unique.
+        - kind: added
+          description: TCPRoute and UDPRoute CRDs (v1, standard since Gateway API v1.6; their v1alpha2 versions are listed but not served).
+        - kind: changed
+          description: The safe-upgrades admission policy now refuses any Gateway API CRD bundle older than v1.7.0.
+        - kind: added
+          description: helm-unittest suite - every CRD and the admission policy carry helm.sh/resource-policy keep, standard channel, the chart's bundle version.
+      artifacthub.io/containsSecurityUpdates: "false"
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Source
+          url: https://github.com/ankraio/ankra-charts
+        - name: Helm repo (helm repo add)
+          url: https://ankraio.github.io/ankra-charts
+        - name: Upstream project
+          url: https://github.com/kubernetes-sigs/gateway-api
+        - name: Chart (OCI)
+          url: oci://ghcr.io/ankraio/ankra-charts/gateway-api-crds
+      artifacthub.io/maintainers: |
+        - name: Ankra AB
+          email: admin@ankra.io
+      artifacthub.io/operator: "false"
+      artifacthub.io/prerelease: "false"
+      category: Infrastructure
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: v1.7.0
+    created: "2026-12-01T10:27:44.882202743Z"
+    description: Kubernetes Gateway API CRDs (standard channel) as a small Helm chart,
+      vendored unchanged from the upstream release. Kept on uninstall, so removing
+      the release never deletes a route.
+    digest: 139c8c47ae9d3d89f462aa4c2fadb82414eca77c2161a8a1e3805073f901bbe8
+    home: https://github.com/ankraio/ankra-charts/tree/main/gateway-api-crds
+    icon: https://ankra.io/images/apple-touch-icon.png
+    keywords:
+    - gateway-api
+    - crds
+    - httproute
+    - kubernetes
+    kubeVersion: '>=1.30.0-0'
+    maintainers:
+    - email: admin@ankra.io
+      name: Ankra AB
+      url: https://ankra.io
+    name: gateway-api-crds
+    sources:
+    - https://github.com/ankraio/ankra-charts/tree/main/gateway-api-crds
+    - https://github.com/kubernetes-sigs/gateway-api
+    type: application
+    urls:
+    - https://ankraio.github.io/ankra-charts/gateway-api-crds-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      artifacthub.io/category: networking
+      artifacthub.io/changes: |
         - kind: added
           description: Gateway API v1.5.1 standard channel CRDs and the safe-upgrades admission policy.
       artifacthub.io/containsSecurityUpdates: "false"
@@ -4129,4 +4185,4 @@ entries:
     urls:
     - https://ankraio.github.io/ankra-charts/upcloud-csi-0.3.0.tgz
     version: 0.3.0
-generated: "2026-11-30T15:46:25.225413308Z"
+generated: "2026-12-01T10:27:44.87600341Z"
