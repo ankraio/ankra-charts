@@ -92,6 +92,12 @@ propose() {
   fi
 
   section "pushing ${branch} and opening or updating the pull request"
+  # Every sync stage of a run shares one workspace. Remember where this stage
+  # started and go back there after the push, so the next stage's branch is cut
+  # from the same commit and never carries this stage's commit (the upcloud
+  # sync commit rode into the hermes pull request #83 on 2026-12-01).
+  local start
+  start="$(git rev-parse HEAD)"
   git checkout --quiet -B "${branch}"
   git add -A -- "$@"
   git \
@@ -121,6 +127,7 @@ propose() {
   fi
   github_api -X POST "https://api.github.com/repos/${repository}/issues/${number}/labels" \
     -d "$(jq -n --arg labels "${labels}" '{labels: ($labels | split(","))}')" > /dev/null
+  git checkout --quiet --detach "${start}"
 }
 
 has_changes() {
@@ -141,7 +148,7 @@ sync_cloud_driver_pair() {
     return 0
   fi
 
-  section "helm lint before proposing"
+  section "helm lint and unit tests before proposing"
   if [[ "${family}" == upcloud ]]; then
     helm lint upcloud-ccm --set ccmConfig.clusterID=ci --set credentials.username=ci --set credentials.password=ci
     helm lint upcloud-csi
@@ -149,6 +156,15 @@ sync_cloud_driver_pair() {
     helm lint digitalocean-ccm --set credentials.token=ci
     helm lint digitalocean-csi --set credentials.token=ci
   fi
+  # A sync that breaks a chart's own tests is never proposed as safe: #82 wrote
+  # the stock upstream digest over upcloud-ccm's patched default, passed lint and
+  # was labelled tag-only, and only the pull request's gate caught it.
+  local chart
+  for chart in "${ccm_chart}" "${csi_chart}"; do
+    if [[ -d "${chart}/tests" ]]; then
+      helm unittest "${chart}"
+    fi
+  done
 
   local ccm_app csi_app labels
   ccm_app="$(app_version "${ccm_chart}")"
