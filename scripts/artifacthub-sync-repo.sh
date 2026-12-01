@@ -12,6 +12,15 @@ repository_display_name="${ARTIFACTHUB_REPO_DISPLAY_NAME:-Ankra Charts}"
 repository_kind="${ARTIFACTHUB_REPO_KIND:-0}"
 artifacthub_repo_file="${pages_directory}/artifacthub-repo.yml"
 
+# The API key travels in a header file read by curl (-H @file), never on the
+# command line, where any process on the runner could read it from ps.
+artifacthub_header_file="$(mktemp)"
+chmod 0600 "${artifacthub_header_file}"
+trap 'rm -f "${artifacthub_header_file}"' EXIT
+printf 'X-API-KEY-ID: %s\nX-API-KEY-SECRET: %s\n' \
+  "${artifacthub_api_key_id}" "${artifacthub_api_key_secret}" > "${artifacthub_header_file}"
+unset artifacthub_api_key_secret
+
 artifacthub_request() {
   local method="$1"
   local path="$2"
@@ -19,14 +28,12 @@ artifacthub_request() {
 
   if [[ -n "${body}" ]]; then
     curl -sS -X "${method}" "${artifacthub_api_base}${path}" \
-      -H "X-API-KEY-ID: ${artifacthub_api_key_id}" \
-      -H "X-API-KEY-SECRET: ${artifacthub_api_key_secret}" \
+      -H @"${artifacthub_header_file}" \
       -H "Content-Type: application/json" \
       --data "${body}"
   else
     curl -sS -X "${method}" "${artifacthub_api_base}${path}" \
-      -H "X-API-KEY-ID: ${artifacthub_api_key_id}" \
-      -H "X-API-KEY-SECRET: ${artifacthub_api_key_secret}"
+      -H @"${artifacthub_header_file}"
   fi
 }
 
@@ -51,8 +58,7 @@ register_repository() {
   local response http_status
   response="$(curl -sS -w '\n%{http_code}' -X POST \
     "${artifacthub_api_base}/repositories/org/${artifacthub_organization}" \
-    -H "X-API-KEY-ID: ${artifacthub_api_key_id}" \
-    -H "X-API-KEY-SECRET: ${artifacthub_api_key_secret}" \
+    -H @"${artifacthub_header_file}" \
     -H "Content-Type: application/json" \
     --data "${payload}")"
   http_status="${response##*$'\n'}"

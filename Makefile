@@ -13,7 +13,7 @@ CHARTS   += ankra-cloud-ccm
 CHARTS   += gateway-api-crds
 CHARTS   += kamaji
 
-.PHONY: help lint template unittest test secret-scan \
+.PHONY: help lint template unittest test secret-scan version-check \
         sync sync-ccm sync-csi sync-cloudflare sync-do-ccm sync-do-csi check docs \
         hermes-digest hermes-digest-latest claude-wrapper-digest claude-wrapper-digest-latest \
         isms-builder-digest isms-builder-digest-latest
@@ -184,6 +184,12 @@ isms-builder-digest:
 # Move isms-builder to the newest upstream image tag and re-pin the digest.
 isms-builder-digest-latest:
 	@./scripts/sync-image-digest.sh isms-builder latest
+
+# Every chart changed since origin/main has a higher version: than main's
+# (the pull request gate in .ankra/pipeline.yaml; published versions are immutable).
+version-check:
+	@git fetch --quiet origin main
+	@bash ci/version-bump-check.sh origin/main
 
 docs:
 	@command -v helm-docs >/dev/null 2>&1 || { echo "install helm-docs: https://github.com/norwoodj/helm-docs"; exit 1; }

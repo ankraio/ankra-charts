@@ -21,36 +21,44 @@ case "$(uname -m)" in
     ;;
 esac
 
-HELM_VERSION=v3.14.0
+HELM_VERSION=v3.22.1
+# helm-unittest stays at 0.5.2: no later release passes every existing suite
+# (checked 2026-11-30 on Helm v3.22.1, 0.6.0 through 1.3.0). 1.3.0 fails two
+# cases: isms-builder tests/hardening_test.yaml "refuses an unknown storage
+# backend" (values.schema.json now rejects the value before the template's
+# fail message, so the errorPattern must match the schema error), and
+# upcloud-ccm tests/configmap_test.yaml "renders nodeScopeSelector" (an escaped
+# dot in a `set:` key is split; use a nested map). 0.6.x panics on an
+# upcloud-csi failedTemplate case. Moving to 1.x is those two test edits.
 HELM_UNITTEST_VERSION=0.5.2
-KUBECONFORM_VERSION=v0.6.7
-YQ_VERSION=v4.44.3
-JQ_VERSION=1.7.1
+KUBECONFORM_VERSION=v0.8.0
+YQ_VERSION=v4.54.3
+JQ_VERSION=1.8.2
 SHELLCHECK_VERSION=v0.10.0
 GITLEAKS_VERSION=8.30.1
-TRIVY_VERSION=0.75.0
+TRIVY_VERSION=0.76.2
 CRANE_VERSION=v0.20.2
 # Real kube-apiserver + etcd builds for the server-side dry-run matrix
 # (ci/dry-run.sh), published by kubernetes-sigs/controller-tools.
 ENVTEST_VERSIONS=(1.27.1 1.29.5 1.31.0 1.34.1 1.35.0 1.36.2)
 
 declare -A sha256=(
-  [helm-amd64]=f43e1c3387de24547506ab05d24e5309c0ce0b228c23bd8aa64e9ec4b8206651
-  [helm-arm64]=b29e61674731b15f6ad3d1a3118a99d3cc2ab25a911aad1b8ac8c72d5a9d2952
+  [helm-amd64]=896cf63684a42a723d61c980369d6e588330927deb13676ca0d85006dd6da0ea
+  [helm-arm64]=4c29e286b279d170fa048ddfc3e4e83dcd069ca9c52102766ba672d7149e694d
   [helm-unittest-amd64]=36aa3d18478d717bc6a2fac1283a91c0eca347f7b22bd17b831c1c061c40bbed
   [helm-unittest-arm64]=8b4a2baa6fa3501511de7de046d715fcfaa57a8e6ddc977402a85963c4ca6f81
-  [kubeconform-amd64]=95f14e87aa28c09d5941f11bd024c1d02fdc0303ccaa23f61cef67bc92619d73
-  [kubeconform-arm64]=dc82f79bb03c5479b1ae5fd4af221e4b5a3111f62bf01a2795d9c5c20fa96644
-  [yq-amd64]=a2c097180dd884a8d50c956ee16a9cec070f30a7947cf4ebf87d5f36213e9ed7
-  [yq-arm64]=0e7e1524f68d91b3ff9b089872d185940ab0fa020a5a9052046ef10547023156
-  [jq-amd64]=5942c9b0934e510ee61eb3e30273f1b3fe2590df93933a93d7c58b81d19c8ff5
-  [jq-arm64]=4dd2d8a0661df0b22f1bb9a1f9830f06b6f3b8f7d91211a1ef5d7c4f06a8b4a5
+  [kubeconform-amd64]=9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+  [kubeconform-arm64]=1f53fc8e81258197a35e8603054162a5af1de8c5af13746c71ab680d9534ed87
+  [yq-amd64]=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
+  [yq-arm64]=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67
+  [jq-amd64]=b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f
+  [jq-arm64]=8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309
   [shellcheck-amd64]=6c881ab0698e4e6ea235245f22832860544f17ba386442fe7e9d629f8cbedf87
   [shellcheck-arm64]=324a7e89de8fa2aed0d0c28f3dab59cf84c6d74264022c00c22af665ed1a09bb
   [gitleaks-amd64]=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
   [gitleaks-arm64]=e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080
-  [trivy-amd64]=c6e65abddb348e25f10549df887045629cf28cc72453cd1c63acb717316b3f3f
-  [trivy-arm64]=a1ee9f6ffb7d112b64ff726a2a0717c21175c1114361391f4a132956751a13b3
+  [trivy-amd64]=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+  [trivy-arm64]=ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3
   [crane-amd64]=c14340087103ba9dadf61d45acd20675490fd0ccbd56ac7901fc1b502137f44b
   [crane-arm64]=aff0db48825124c9331ea310057214bd4e92c01aa2e414d539e9659841d9422a
 )
@@ -76,7 +84,10 @@ mkdir -p "${CI_TOOLS}/bin" "${download_directory}" "${HELM_PLUGINS}"
 # fetch <url> <file> <algorithm> <expected digest>
 fetch() {
   local url="$1" file="$2" algorithm="$3" expected="$4"
-  curl -fsSL --retry 3 --retry-delay 2 -o "${file}" "${url}"
+  if ! curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors -o "${file}" "${url}"; then
+    echo "tools: could not download ${url}" >&2
+    exit 1
+  fi
   if ! printf '%s  %s\n' "${expected}" "${file}" | "${algorithm}sum" --check --quiet -; then
     echo "tools: ${url} does not match its pinned ${algorithm} digest" >&2
     exit 1

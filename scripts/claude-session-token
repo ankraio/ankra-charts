@@ -7,7 +7,7 @@ is sent anywhere: it shells out to `claude-swap export`, which reads the local
 credential store, and writes the token to stdout.
 
     claude-session-token                          # the active account's token
-    claude-session-token --account mark@ankra.ai  # a specific account
+    claude-session-token --account you@example.com  # a specific account
     claude-session-token --format env             # export CLAUDE_CODE_OAUTH_TOKEN=...
     claude-session-token --format secret | kubectl apply -f -
     claude-session-token --format ankra           # the stack-profile apply command

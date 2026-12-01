@@ -50,7 +50,15 @@ COPY --from=helm --chown=root:root --chmod=0755 /tmp/linux-amd64/helm /usr/local
 COPY --from=kustomize --chown=root:root --chmod=0755 /out/kustomize /usr/bin/kustomize
 COPY requirements.txt /tmp/ankra-checkov-requirements.txt
 
-RUN apt-get purge -y --auto-remove=no openssh-client \
+# Debian security fixes the 3.4.5 base predates, taken as named packages so the
+# list is the reviewable diff: krb5 1.21.3-5+deb13u2 (CVE-2026-107364,
+# CVE-2026-112315, CVE-2026-112316) and zstd 1.5.7+dfsg-1+deb13u1. These were
+# every HIGH finding with a fixed version on 2026-11-30 (3.4.5-ankra.2).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+        libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0 libzstd1 \
+    && dpkg-query -W -f='${Version}\n' libkrb5-3 | grep -qx '1.21.3-5+deb13u2' \
+    && apt-get purge -y --auto-remove=no openssh-client \
     && rm -rf /var/lib/apt/lists/* \
     && ! command -v ssh \
     && pip install --no-cache-dir --disable-pip-version-check --require-hashes \
