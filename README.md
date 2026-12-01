@@ -30,53 +30,53 @@ helm repo update
 helm search repo ankra
 
 # UpCloud CCM
-helm install upcloud-ccm ankra/upcloud-ccm --version 0.3.0 -n kube-system \
+helm install upcloud-ccm ankra/upcloud-ccm --version 0.5.0 -n kube-system \
   --set ccmConfig.clusterID="$(uuidgen)" \
   --set credentials.username="$UPCLOUD_USERNAME" \
   --set credentials.password="$UPCLOUD_PASSWORD"
 
 # UpCloud CSI
-helm install upcloud-csi ankra/upcloud-csi --version 0.3.0 -n kube-system \
+helm install upcloud-csi ankra/upcloud-csi --version 0.6.0 -n kube-system \
   --set storageClasses.defaultClass=maxiops
 
 # Ankra Cloud CCM - kubelets must run with --cloud-provider=external.
 kubectl -n kube-system create secret generic ankra-cloud-ccm --from-literal=token="$ANKRA_CLOUD_TOKEN"
-helm install ankra-cloud-ccm ankra/ankra-cloud-ccm --version 0.1.1 -n kube-system \
+helm install ankra-cloud-ccm ankra/ankra-cloud-ccm --version 0.1.2 -n kube-system \
   --set api.existingSecret=ankra-cloud-ccm --set clusterName=production
 
 # Cloudflare operator
-helm install cloudflare-operator ankra/cloudflare-operator --version 0.2.0 \
+helm install cloudflare-operator ankra/cloudflare-operator --version 0.3.0 \
   -n cloudflare-operator-system --create-namespace \
   -f cloudflare-operator/values-examples/minimal.yaml
 
 # DigitalOcean CCM
-helm install digitalocean-ccm ankra/digitalocean-ccm --version 0.1.0 -n kube-system \
+helm install digitalocean-ccm ankra/digitalocean-ccm --version 0.2.0 -n kube-system \
   --set credentials.token="$DIGITALOCEAN_ACCESS_TOKEN"
 
 # DigitalOcean CSI
-helm install digitalocean-csi ankra/digitalocean-csi --version 0.1.0 -n kube-system \
+helm install digitalocean-csi ankra/digitalocean-csi --version 0.2.0 -n kube-system \
   --set credentials.create=false \
   --set credentials.existingSecret=digitalocean
 
 # Hermes Agent - the API keys have to come from a Secret you already manage.
 kubectl -n hermes create secret generic hermes-credentials \
   --from-literal=OPENROUTER_API_KEY="$OPENROUTER_API_KEY"
-helm install hermes ankra/hermes-agent --version 0.1.1 -n hermes --create-namespace \
+helm install hermes ankra/hermes-agent --version 0.4.0 -n hermes --create-namespace \
   --set secrets.existingSecret=hermes-credentials
 
 # Ankra Cloud CSI - the API token from a Secret you manage.
 kubectl -n kube-system create secret generic ankra-cloud-csi-api --from-literal=token="$ANKRA_CLOUD_TOKEN"
-helm install ankra-cloud-csi ankra/ankra-cloud-csi --version 0.3.4 -n kube-system \
+helm install ankra-cloud-csi ankra/ankra-cloud-csi --version 0.4.0 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api
 
 # Ankra Cloud COSI (object storage buckets) - needs the COSI CRDs and controller first, see its README.
-helm install ankra-cloud-cosi ankra/ankra-cloud-cosi --version 0.1.0 -n kube-system \
+helm install ankra-cloud-cosi ankra/ankra-cloud-cosi --version 0.2.0 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api --set bucketClass.zone=<zone>
 
 # Kamaji (hosted control planes) - needs cert-manager. The CRDs' conversion
 # webhook names kamaji-webhook-service in kamaji-system, so keep that release
 # name and namespace.
-helm install kamaji ankra/kamaji --version 26.11.4 -n kamaji-system --create-namespace
+helm install kamaji ankra/kamaji --version 26.11.5 -n kamaji-system --create-namespace
 ```
 
 ## Install from GHCR (OCI)
@@ -89,7 +89,7 @@ Registry namespace: `oci://ghcr.io/ankraio/ankra-charts`
 ```bash
 # UpCloud CCM (0.2.0+ ships PrometheusRule, PodMonitor, Grafana dashboard, helm test hook)
 helm install upcloud-ccm oci://ghcr.io/ankraio/ankra-charts/upcloud-ccm \
-  --version 0.2.0 -n kube-system \
+  --version 0.5.0 -n kube-system \
   --set ccmConfig.clusterID="$(uuidgen)" \
   --set credentials.username="$UPCLOUD_USERNAME" \
   --set credentials.password="$UPCLOUD_PASSWORD"
@@ -97,48 +97,48 @@ helm install upcloud-ccm oci://ghcr.io/ankraio/ankra-charts/upcloud-ccm \
 # UpCloud CSI (0.2.0+ ships VolumeSnapshotClass with Retain policy, periodic snapshot CronJob,
 # allowedTopologies, PrometheusRule, PodMonitor, Grafana dashboard, helm test hook)
 helm install upcloud-csi oci://ghcr.io/ankraio/ankra-charts/upcloud-csi \
-  --version 0.2.0 -n kube-system \
+  --version 0.6.0 -n kube-system \
   --set storageClasses.defaultClass=maxiops
 
 # Ankra Cloud CCM (also at oci://share.ankra.cloud/charts/ankra-cloud-ccm)
 helm install ankra-cloud-ccm oci://ghcr.io/ankraio/ankra-charts/ankra-cloud-ccm \
-  --version 0.1.0 -n kube-system \
+  --version 0.1.2 -n kube-system \
   --set api.existingSecret=ankra-cloud-ccm --set clusterName=production
 
 # Cloudflare operator
 helm install cloudflare-operator oci://ghcr.io/ankraio/ankra-charts/cloudflare-operator \
-  --version 0.1.0 -n cloudflare-operator-system --create-namespace \
+  --version 0.3.0 -n cloudflare-operator-system --create-namespace \
   -f cloudflare-operator/values-examples/minimal.yaml
 
 # DigitalOcean CCM + CSI (share the conventional `digitalocean` Secret)
 helm install digitalocean-ccm oci://ghcr.io/ankraio/ankra-charts/digitalocean-ccm \
-  --version 0.1.0 -n kube-system \
+  --version 0.2.0 -n kube-system \
   --set credentials.token="$DIGITALOCEAN_ACCESS_TOKEN"
 
 helm install digitalocean-csi oci://ghcr.io/ankraio/ankra-charts/digitalocean-csi \
-  --version 0.1.0 -n kube-system \
+  --version 0.2.0 -n kube-system \
   --set credentials.create=false \
   --set credentials.existingSecret=digitalocean-ccm-credentials
 
 # Hermes Agent (LLM agent gateway) — see hermes-agent/README.md for the
 # Secret it expects and the guardrails it enforces.
 helm install hermes oci://ghcr.io/ankraio/ankra-charts/hermes-agent \
-  --version 0.1.1 -n hermes --create-namespace \
+  --version 0.4.0 -n hermes --create-namespace \
   --set secrets.existingSecret=hermes-credentials
 
 # Ankra Cloud CSI (also at oci://share.ankra.cloud/charts/ankra-cloud-csi)
 helm install ankra-cloud-csi oci://ghcr.io/ankraio/ankra-charts/ankra-cloud-csi \
-  --version 0.3.4 -n kube-system \
+  --version 0.4.0 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api
 
 # Gateway API CRDs (standard channel), kept on uninstall
 helm install gateway-api-crds oci://ghcr.io/ankraio/ankra-charts/gateway-api-crds \
-  --version 1.5.1 -n gateway-system --create-namespace
+  --version 1.7.0 -n gateway-system --create-namespace
 
 # Psono (self-hosted password manager) — requires the BYO Secrets described
 # in psono/README.md to already exist in the target namespace.
 helm install psono oci://ghcr.io/ankraio/ankra-charts/psono \
-  --version 1.1.0 -n psono --create-namespace \
+  --version 2.0.0 -n psono --create-namespace \
   --set base_url=https://psono.example.com \
   --set domain=example.com \
   --set ingress.enabled=true \
@@ -150,24 +150,24 @@ helm install psono oci://ghcr.io/ankraio/ankra-charts/psono \
 ```bash
 # Full kube-prometheus-stack integration for both charts (alerts + dashboard).
 helm upgrade upcloud-ccm oci://ghcr.io/ankraio/ankra-charts/upcloud-ccm \
-  --version 0.2.0 -n kube-system \
+  --version 0.5.0 -n kube-system \
   -f upcloud-ccm/values-examples/observability.yaml \
   --set ccmConfig.clusterID="$(uuidgen)" \
   --set credentials.username="$UPCLOUD_USERNAME" \
   --set credentials.password="$UPCLOUD_PASSWORD"
 
 helm upgrade upcloud-csi oci://ghcr.io/ankraio/ankra-charts/upcloud-csi \
-  --version 0.2.0 -n kube-system \
+  --version 0.6.0 -n kube-system \
   -f upcloud-csi/values-examples/observability.yaml
 
 # Periodic VolumeSnapshot CronJob (daily 02:00 UTC, 7-snapshot retention).
 helm upgrade upcloud-csi oci://ghcr.io/ankraio/ankra-charts/upcloud-csi \
-  --version 0.2.0 -n kube-system \
+  --version 0.6.0 -n kube-system \
   -f upcloud-csi/values-examples/backup-cronjob.yaml
 
 # Multi-zone topology constraints.
 helm upgrade upcloud-csi oci://ghcr.io/ankraio/ankra-charts/upcloud-csi \
-  --version 0.2.0 -n kube-system \
+  --version 0.6.0 -n kube-system \
   -f upcloud-csi/values-examples/multi-zone.yaml
 ```
 
@@ -284,15 +284,14 @@ Publishing stays on GitHub Actions because it signs with keyless cosign tied to 
 | [`charts-claude-wrapper-image.yml`](.github/workflows/charts-claude-wrapper-image.yml) | Push to `main` under `images/claude-code-openai-wrapper/**` + `workflow_dispatch` | Builds `ghcr.io/ankraio/images/claude-code-openai-wrapper` (amd64 + arm64) from the upstream commit pinned in the Dockerfile and cosign-signs it. The chart keeps pulling its pinned digest until `sync-image-digest.sh` re-pins it in a reviewed chart release. |
 | [`charts-trivy-image.yml`](.github/workflows/charts-trivy-image.yml) | PR / push to `main` under `images/trivy/**` + `workflow_dispatch` | Builds `ghcr.io/ankraio/images/trivy:<upstream>-ankra.N` (amd64 + arm64): the digest-pinned upstream `aquasec/trivy` image with `brotli-libs` raised to the Alpine release that fixes the known-exploited CVE-2026-111497, until an upstream Trivy release carries it. A PR builds it and has it scan itself (fails on a fixable CRITICAL OS package); a push to `main` publishes and cosign-signs it, refusing to overwrite an existing tag. The Ankra security-baseline profile pins it by digest. |
 | [`charts-publish.yml`](.github/workflows/charts-publish.yml) | Push to `main` (chart paths) + `workflow_dispatch` | `helm package` + `helm push` each chart to `oci://ghcr.io/ankraio/ankra-charts/<chart>:<version>`, then sign it with cosign (keyless) and attach an SPDX SBOM attestation. |
-| [`charts-pages.yml`](.github/workflows/charts-pages.yml) | Push to `main` (chart paths) + `workflow_dispatch` | `helm package` each chart and publish `index.yaml` + `.tgz` + a cosign bundle per package to the `gh-pages` branch (the `helm repo add` HTTP repo; auto-tracked by ArtifactHub). |
-| `charts-*-sync.yml` | `workflow_dispatch` only | Manual fallback for the sync stages above, until the Ankra sync has opened its first pull request. |
+| [`charts-pages.yml`](.github/workflows/charts-pages.yml) | Push to `main` (chart paths) + `workflow_dispatch` | Package, sign and add to `index.yaml` on the `gh-pages` branch only the chart versions not published there yet (the `helm repo add` HTTP repo; auto-tracked by ArtifactHub). A released `.tgz`, its cosign bundle and its index entry are never rewritten; the job fails if an existing entry's digest would change, and warns when a chart's source changed without a version bump. |
 
 ## Publishing to Artifact Hub
 
 Publishing is pull-based. Artifact Hub is pointed at the GitHub Pages Helm repo
 **once**, and from then on it re-reads `index.yaml` roughly every 30 minutes and
-lists every new chart version by itself. `charts-pages` regenerates that
-`index.yaml` on every chart change, so once the repository is registered there is
+lists every new chart version by itself. `charts-pages` adds every new chart
+version to that `index.yaml`, so once the repository is registered there is
 no per-chart and no per-release step: bump `version:` in a chart's `Chart.yaml`,
 merge to `main`, and the new version appears on Artifact Hub on its own.
 

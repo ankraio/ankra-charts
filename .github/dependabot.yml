@@ -35,6 +35,10 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(images)"
+    ignore:
+      # checkov's Dockerfile asserts its exact version (checkov --version) and
+      # carries Ankra fixes on top: a checkov move is a hand-made rebuild.
+      - dependency-name: "bridgecrew/checkov"
     groups:
       docker-base-images:
         patterns:
@@ -63,6 +67,13 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    ignore:
+      # setuptools >= 81 drops pkg_resources, which images/checkov keeps for
+      # semantic_version (see images/checkov/requirements.txt). The two open
+      # setuptools advisories (GHSA-h35f, GHSA-xmj3) are macOS sdist / Windows
+      # legacy-wheel paths this Linux image never takes; alerts dismissed.
+      - dependency-name: "setuptools"
+        versions: [">=81"]
     groups:
       pip:
         patterns:

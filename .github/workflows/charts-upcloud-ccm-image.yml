@@ -12,11 +12,12 @@ name: charts-upcloud-ccm-image
 # When the patch lands upstream, delete this workflow, images/upcloud-ccm,
 # and point the chart's images.ccm back at the upstream repository.
 #
-# The chart does not pick this image up on its own - upcloud-ccm's values
-# default to the upstream image, and a consumer opts in by setting
-# images.ccm.{registry,repository,tag} and clearing images.ccm.digest. Note
-# that scripts/sync-image-digest.sh does not handle this chart: it reads
-# .image.*, while upcloud-ccm nests its images under .images.ccm.*.
+# Since chart 0.5.0 (PR #62) upcloud-ccm's values DEFAULT to this image,
+# pinned by digest under images.ccm.*; the stock upstream image stays
+# selectable. A new build here changes nothing on any cluster until the chart's
+# images.ccm.digest (and appVersion) move to it in a chart release. The daily
+# sync (scripts/sync-upstream.sh ccm) treats an -ankra.N appVersion as current
+# for its upstream base and only reports a newer upstream release.
 #
 # A published tag is never overwritten: a push that changes images/upcloud-ccm/
 # without bumping `# image-revision` fails, and a push that only touches this

@@ -16,7 +16,7 @@ we do not own and let it drift silently.
 
 | | |
 |---|---|
-| Source | `jo-inc/camofox-browser` at the tag pinned in the workflow's `UPSTREAM_TAG` |
+| Source | `jo-inc/camofox-browser` at the tag AND commit pinned in the workflow's `DEFAULT_UPSTREAM_TAG` / `DEFAULT_UPSTREAM_COMMIT` (checked after checkout) |
 | Image | `ghcr.io/ankraio/images/camofox-browser:<tag>` |
 | Platform | `linux/amd64` only — see below |
 | Signature | cosign keyless OIDC, like every other image and chart here |
@@ -31,7 +31,9 @@ is ever needed, build the two architectures as separate jobs with
 
 ## Rolling the version
 
-1. Bump `UPSTREAM_TAG` in `.github/workflows/charts-camofox-image.yml`.
+1. Bump `DEFAULT_UPSTREAM_TAG` and `DEFAULT_UPSTREAM_COMMIT` in `.github/workflows/charts-camofox-image.yml`
+   (`gh api repos/jo-inc/camofox-browser/commits/<tag> --jq .sha`), or dispatch the workflow with the
+   `tag` and `commit` inputs. A published tag is never overwritten.
 2. Merge — the workflow builds, pushes and signs the new tag.
 3. Re-pin the chart: `./scripts/sync-image-digest.sh camofox-browser`.
 4. Bump `hermes-agent`'s chart version and open a PR.
