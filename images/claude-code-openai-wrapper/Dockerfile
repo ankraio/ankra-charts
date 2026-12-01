@@ -14,7 +14,7 @@
 
 # Both stages use the same multi-arch index digest of python:3.12-slim, so a
 # rebuild starts from the same base and a base update is a reviewable diff.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS build
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS build
 
 ARG UPSTREAM_REPOSITORY=https://github.com/RichardAtCT/claude-code-openai-wrapper
 # v2.3.0 - the commit is what gets fetched; keep it and the tag in step.
@@ -42,7 +42,7 @@ RUN pip install --no-cache-dir "poetry==2.2.1" "poetry-plugin-export==1.9.0" \
     && python -m venv /opt/venv \
     && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r /tmp/requirements.txt
 
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 ARG UPSTREAM_COMMIT=74951748c5085daa60c61e13db72a9ae1b81b208
 LABEL org.opencontainers.image.title="claude-code-openai-wrapper" \
