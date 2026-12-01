@@ -2,8 +2,8 @@ apiVersion: v2
 name: gateway-api-crds
 description: Kubernetes Gateway API CRDs (standard channel) as a small Helm chart, vendored unchanged from the upstream release. Kept on uninstall, so removing the release never deletes a route.
 type: application
-version: 1.5.1
-appVersion: "v1.5.1"
+version: 1.7.0
+appVersion: "v1.7.0"
 kubeVersion: ">=1.30.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
@@ -44,5 +44,11 @@ annotations:
   artifacthub.io/operator: "false"
   artifacthub.io/containsSecurityUpdates: "false"
   artifacthub.io/changes: |
+    - kind: changed
+      description: Gateway API v1.5.1 -> v1.7.0 standard channel. Served and storage versions of every existing CRD are unchanged; HTTPRoute retry configuration, BackendTLSPolicy SANs and TLS options and TLSRoute mixed mode are now standard, and HTTPRoute/GRPCRoute rule names must be unique.
     - kind: added
-      description: Gateway API v1.5.1 standard channel CRDs and the safe-upgrades admission policy.
+      description: TCPRoute and UDPRoute CRDs (v1, standard since Gateway API v1.6; their v1alpha2 versions are listed but not served).
+    - kind: changed
+      description: The safe-upgrades admission policy now refuses any Gateway API CRD bundle older than v1.7.0.
+    - kind: added
+      description: helm-unittest suite - every CRD and the admission policy carry helm.sh/resource-policy keep, standard channel, the chart's bundle version.
