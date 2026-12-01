@@ -533,6 +533,24 @@ cmd_ccm() {
         exit 0
     fi
 
+    # The chart defaults to Ankra's patched rebuild (images/upcloud-ccm,
+    # appVersion vX.Y.Z-ankra.N, repository ghcr.io/ankraio/images/...). Its
+    # upstream base equal to the latest release means it is current. A newer
+    # upstream release needs a new Ankra rebuild first: never write the stock
+    # upstream digest into the chart, which would drop the patches and pair a
+    # stock digest with Ankra's repository (sync PR #82 on 2026-12-01).
+    if [[ "$current" =~ ^(v?[0-9]+(\.[0-9]+)+)-ankra\.[0-9]+$ ]]; then
+        local base="${BASH_REMATCH[1]}"
+        if [[ "$base" == "$version" ]]; then
+            log "CCM appVersion ${current} is Ankra's rebuild of ${version}; no-op"
+            exit 0
+        fi
+        report ""
+        report "**upcloud-ccm**: upstream ${version} is out; the chart runs Ankra's rebuild \`${current}\`. Rebuild \`images/upcloud-ccm\` on ${version} (re-check its patches), publish it, then move the chart's digest. Not changed by this sync."
+        log "CCM upstream ${version} newer than Ankra rebuild ${current}; needs an images/upcloud-ccm rebuild, chart left alone"
+        exit 0
+    fi
+
     # Resolve the digest before writing anything: no digest, no sync.
     local digest
     digest=$(image_digest "${CCM_GHCR_IMAGE}:${version}")
