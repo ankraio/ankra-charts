@@ -48,7 +48,7 @@ images:
     # -- Image digest (sha256:...). When set, takes precedence over `tag`
     # and yields `registry/repository@sha256:...`. Recommended for production.
     # The default is the multi-arch (amd64/arm64) index of `v1.2.3-ankra.6`.
-    digest: "sha256:f2cc871ea170395f9f1c73b7c66d004df08ab2e6f7c4246591211fad82401d8d"
+    digest: "sha256:06143ab7798bdd1d432eb8edfeacd4a5e2bbc4c99f2cb129d541fd05f6143768"
     # -- `IfNotPresent`, `Always`, or `Never`.
     pullPolicy: IfNotPresent
 
