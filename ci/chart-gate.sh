@@ -47,14 +47,18 @@ unittest_if_present() {
   fi
 }
 
-# refuses <chart> <namespace> <description> [helm template arguments...]
-# Records a failure when the chart renders a configuration it must refuse.
+# refuses <chart> <namespace> <description> <part of the refusal> [helm template arguments...]
+# Records a failure when the chart renders a configuration it must refuse, or
+# refuses it for another reason than the one the case is about.
 guardrail_failures=0
 refuses() {
-  local chart="$1" namespace="$2" description="$3"
-  shift 3
-  if helm template ci "${chart}" --namespace "${namespace}" "$@" > /dev/null 2>&1; then
+  local chart="$1" namespace="$2" description="$3" reason="$4" output
+  shift 4
+  if output="$(helm template ci "${chart}" --namespace "${namespace}" "$@" 2>&1 > /dev/null)"; then
     echo "FAIL: ${description} was accepted but should have been refused" >&2
+    guardrail_failures=1
+  elif ! grep -qF -- "${reason}" <<< "${output}"; then
+    echo "FAIL: ${description} was refused, but not with '${reason}': ${output}" >&2
     guardrail_failures=1
   else
     echo "refused: ${description}"
@@ -96,49 +100,64 @@ hardened_chart_gate() {
   section "Weak configurations of ${chart} must be refused"
   case "${chart}" in
     hermes-agent)
-      refuses "${chart}" "${namespace}" "unpinned image" --set image.digest=
-      refuses "${chart}" "${namespace}" "inline API key" --set secrets.OPENROUTER_API_KEY=ci-placeholder
-      refuses "${chart}" "${namespace}" "no NetworkPolicy" --set networkPolicy.enabled=false
-      refuses "${chart}" "${namespace}" "root user" --set podSecurityContext.runAsUser=0
-      refuses "${chart}" "${namespace}" "writable root filesystem" --set securityContext.readOnlyRootFilesystem=false
-      refuses "${chart}" "${namespace}" "privilege escalation" --set securityContext.allowPrivilegeEscalation=true
-      refuses "${chart}" "${namespace}" "mounted ServiceAccount token" --set serviceAccount.automountServiceAccountToken=true
-      refuses "${chart}" "${namespace}" "metadata endpoint reachable" --set 'networkPolicy.egress.excludedCidrs={10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}'
-      refuses "${chart}" "${namespace}" "cluster network reachable" --set 'networkPolicy.egress.excludedCidrs={169.254.0.0/16}'
-      refuses "${chart}" "${namespace}" "wildcard CORS" --set secrets.existingSecret=h --set apiServer.enabled=true --set apiServer.corsOrigins='*'
-      refuses "${chart}" "${namespace}" "unknown values key" --set secrets.existingSecret=h --set totallyNotAValue=1
-      refuses "${chart}" "${namespace}" "inline provider api_key" --set secrets.existingSecret=h --set config.values.providers.salad.api=https://ai.salad.cloud/v1 --set config.values.providers.salad.api_key=ci-placeholder
-      refuses "${chart}" "${namespace}" "provider key_env the pod lacks" --set config.values.providers.salad.api=https://ai.salad.cloud/v1 --set config.values.providers.salad.key_env=SALAD_API_KEY
-      refuses "${chart}" "${namespace}" "in-cluster model, no egress" --set secrets.existingSecret=h --set config.values.model.provider=lmstudio --set config.values.model.base_url=http://model.claude.svc:8000/v1
-      refuses "${chart}" "${namespace}" "fallback entry without model" --set secrets.existingSecret=h --set 'config.values.fallback_providers[0].provider=openrouter'
+      refuses "${chart}" "${namespace}" "unpinned image" "image.digest is empty" --set image.digest=
+      refuses "${chart}" "${namespace}" "inline API key" "inline secret values are refused" --set secrets.OPENROUTER_API_KEY=ci-placeholder
+      refuses "${chart}" "${namespace}" "no NetworkPolicy" "networkPolicy.enabled=false leaves" --set networkPolicy.enabled=false
+      refuses "${chart}" "${namespace}" "root user" "do not pin runAsUser" --set podSecurityContext.runAsUser=0
+      refuses "${chart}" "${namespace}" "writable root filesystem" "securityContext.readOnlyRootFilesystem must be true" --set securityContext.readOnlyRootFilesystem=false
+      refuses "${chart}" "${namespace}" "privilege escalation" "securityContext.allowPrivilegeEscalation must be false" --set securityContext.allowPrivilegeEscalation=true
+      refuses "${chart}" "${namespace}" "mounted ServiceAccount token" "serviceAccount.automountServiceAccountToken must be false" --set serviceAccount.automountServiceAccountToken=true
+      refuses "${chart}" "${namespace}" "metadata endpoint reachable" "must exclude 169.254.0.0/16" --set 'networkPolicy.egress.excludedCidrs={10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}'
+      refuses "${chart}" "${namespace}" "cluster network reachable" "must exclude 10.0.0.0/8" --set 'networkPolicy.egress.excludedCidrs={169.254.0.0/16}'
+      refuses "${chart}" "${namespace}" "wildcard CORS" "corsOrigins" --set secrets.existingSecret=h --set apiServer.enabled=true --set apiServer.corsOrigins='*'
+      refuses "${chart}" "${namespace}" "unknown values key" "totallyNotAValue" --set secrets.existingSecret=h --set totallyNotAValue=1
+      refuses "${chart}" "${namespace}" "inline provider api_key" "inline api_key values on model endpoints are refused" --set secrets.existingSecret=h --set config.values.providers.salad.api=https://ai.salad.cloud/v1 --set config.values.providers.salad.api_key=ci-placeholder
+      refuses "${chart}" "${namespace}" "provider key_env the pod lacks" "key_env names SALAD_API_KEY" --set config.values.providers.salad.api=https://ai.salad.cloud/v1 --set config.values.providers.salad.key_env=SALAD_API_KEY
+      refuses "${chart}" "${namespace}" "in-cluster model, no egress" "config.values.model.base_url points at" --set secrets.existingSecret=h --set config.values.model.provider=lmstudio --set config.values.model.base_url=http://model.claude.svc:8000/v1
+      refuses "${chart}" "${namespace}" "fallback entry without model" "missing property 'model'" --set secrets.existingSecret=h --set 'config.values.fallback_providers[0].provider=openrouter'
+      refuses "${chart}" "${namespace}" "removed operator mode" "operator.enabled=true is no longer supported" --set operator.enabled=true
+      refuses "${chart}" "${namespace}" "Role reading Secrets" "grants secrets" --set rbac.create=true --set 'rbac.rules[0].apiGroups={}' --set 'rbac.rules[0].resources={secrets}' --set 'rbac.rules[0].verbs={get}'
+      refuses "${chart}" "${namespace}" "Role with pods/exec" "grants pods/exec" --set rbac.create=true --set 'rbac.rules[0].apiGroups={}' --set 'rbac.rules[0].resources={pods/exec}' --set 'rbac.rules[0].verbs={create}'
+      refuses "${chart}" "${namespace}" "Role with the escalate verb" "grants the escalate verb" --set rbac.create=true --set 'rbac.rules[0].apiGroups={rbac.authorization.k8s.io}' --set 'rbac.rules[0].resources={roles}' --set 'rbac.rules[0].verbs={escalate}'
+      refuses "${chart}" "${namespace}" "Role with a resource wildcard" "wildcard" --set rbac.create=true --set 'rbac.rules[0].apiGroups={}' --set 'rbac.rules[0].resources={pods/*}' --set 'rbac.rules[0].verbs={get}'
+      refuses "${chart}" "${namespace}" "cluster-wide RBAC" "rbac.clusterWide=true grants" --set rbac.create=true --set rbac.clusterWide=true --set 'rbac.rules[0].apiGroups={}' --set 'rbac.rules[0].resources={pods}' --set 'rbac.rules[0].verbs={get}'
+      refuses "${chart}" "${namespace}" "unpinned npm package" "must name an exact version" --set npm.enabled=true --set 'npm.packages={left-pad}'
+      refuses "${chart}" "${namespace}" "MCP server at @latest" "must name an exact version" --set mcp.servers.playwright.command=npx --set 'mcp.servers.playwright.args={-y,@playwright/mcp@latest}'
+      refuses "${chart}" "${namespace}" "Ingress without TLS" "ingress.enabled=true without ingress.tls" --set secrets.existingSecret=h --set apiServer.enabled=true --set service.enabled=true --set ingress.enabled=true
+      refuses "${chart}" "${namespace}" "Camofox image without a digest" "camofox.image.digest is empty" --set camofox.enabled=true --set camofox.image.digest=
       ;;
     isms-builder)
-      refuses "${chart}" "${namespace}" "no JWT secret source"
-      refuses "${chart}" "${namespace}" "unpinned image" --set secrets.existingSecret=s --set image.digest=
-      refuses "${chart}" "${namespace}" "inline JWT secret" --set secrets.JWT_SECRET=ci-placeholder
-      refuses "${chart}" "${namespace}" "no NetworkPolicy" --set secrets.existingSecret=s --set networkPolicy.enabled=false
-      refuses "${chart}" "${namespace}" "root user" --set secrets.existingSecret=s --set podSecurityContext.runAsUser=0
-      refuses "${chart}" "${namespace}" "writable root filesystem" --set secrets.existingSecret=s --set securityContext.readOnlyRootFilesystem=false
-      refuses "${chart}" "${namespace}" "privilege escalation" --set secrets.existingSecret=s --set securityContext.allowPrivilegeEscalation=true
-      refuses "${chart}" "${namespace}" "mounted ServiceAccount token" --set secrets.existingSecret=s --set serviceAccount.automountServiceAccountToken=true
-      refuses "${chart}" "${namespace}" "two replicas" --set secrets.existingSecret=s --set replicaCount=2
-      refuses "${chart}" "${namespace}" "SQL backend without a host" --set secrets.existingSecret=s --set storage.backend=postgres
-      refuses "${chart}" "${namespace}" "unknown values key" --set secrets.existingSecret=s --set totallyNotAValue=1
+      refuses "${chart}" "${namespace}" "no JWT secret source" "a JWT_SECRET is required"
+      refuses "${chart}" "${namespace}" "unpinned image" "image.digest is empty" --set secrets.existingSecret=s --set image.digest=
+      refuses "${chart}" "${namespace}" "inline JWT secret" "inline secret values are refused" --set secrets.JWT_SECRET=ci-placeholder-of-32-characters-or-more
+      refuses "${chart}" "${namespace}" "no NetworkPolicy" "networkPolicy.enabled=false leaves" --set secrets.existingSecret=s --set networkPolicy.enabled=false
+      refuses "${chart}" "${namespace}" "root user" "podSecurityContext.runAsUser must be a non-zero uid" --set secrets.existingSecret=s --set podSecurityContext.runAsUser=0
+      refuses "${chart}" "${namespace}" "writable root filesystem" "securityContext.readOnlyRootFilesystem must be true" --set secrets.existingSecret=s --set securityContext.readOnlyRootFilesystem=false
+      refuses "${chart}" "${namespace}" "privilege escalation" "securityContext.allowPrivilegeEscalation must be false" --set secrets.existingSecret=s --set securityContext.allowPrivilegeEscalation=true
+      refuses "${chart}" "${namespace}" "mounted ServiceAccount token" "serviceAccount.automountServiceAccountToken must be false" --set secrets.existingSecret=s --set serviceAccount.automountServiceAccountToken=true
+      refuses "${chart}" "${namespace}" "two replicas" "replicaCount must be 1" --set secrets.existingSecret=s --set replicaCount=2
+      refuses "${chart}" "${namespace}" "SQL backend without a host" "requires storage.database.host" --set secrets.existingSecret=s --set storage.backend=postgres
+      refuses "${chart}" "${namespace}" "unknown values key" "totallyNotAValue" --set secrets.existingSecret=s --set totallyNotAValue=1
       ;;
     claude-code-openai-wrapper)
-      refuses "${chart}" "${namespace}" "no Claude credential source"
-      refuses "${chart}" "${namespace}" "unpinned image" --set secrets.existingSecret=s --set image.digest=
-      refuses "${chart}" "${namespace}" "inline API key" --set secrets.ANTHROPIC_API_KEY=ci-placeholder
-      refuses "${chart}" "${namespace}" "no NetworkPolicy" --set secrets.existingSecret=s --set networkPolicy.enabled=false
-      refuses "${chart}" "${namespace}" "root user" --set secrets.existingSecret=s --set podSecurityContext.runAsUser=0
-      refuses "${chart}" "${namespace}" "writable root filesystem" --set secrets.existingSecret=s --set securityContext.readOnlyRootFilesystem=false
-      refuses "${chart}" "${namespace}" "privilege escalation" --set secrets.existingSecret=s --set securityContext.allowPrivilegeEscalation=true
-      refuses "${chart}" "${namespace}" "mounted ServiceAccount token" --set secrets.existingSecret=s --set serviceAccount.automountServiceAccountToken=true
-      refuses "${chart}" "${namespace}" "metadata endpoint reachable" --set secrets.existingSecret=s --set 'networkPolicy.egress.excludedCidrs={10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}'
-      refuses "${chart}" "${namespace}" "cluster network reachable" --set secrets.existingSecret=s --set 'networkPolicy.egress.excludedCidrs={169.254.0.0/16}'
-      refuses "${chart}" "${namespace}" "wildcard CORS" --set secrets.existingSecret=s --set 'server.corsOrigins={*}'
-      refuses "${chart}" "${namespace}" "unauthenticated Ingress" --set hardening.allowInlineSecrets=true --set secrets.ANTHROPIC_API_KEY=ci-placeholder --set ingress.enabled=true
-      refuses "${chart}" "${namespace}" "unknown values key" --set secrets.existingSecret=s --set totallyNotAValue=1
+      refuses "${chart}" "${namespace}" "no Claude credential source" "requires an ANTHROPIC_API_KEY"
+      refuses "${chart}" "${namespace}" "unpinned image" "image.digest is empty" --set secrets.existingSecret=s --set image.digest=
+      refuses "${chart}" "${namespace}" "inline API key" "inline secret values are refused" --set secrets.ANTHROPIC_API_KEY=ci-placeholder
+      refuses "${chart}" "${namespace}" "no NetworkPolicy" "networkPolicy.enabled=false leaves" --set secrets.existingSecret=s --set networkPolicy.enabled=false
+      refuses "${chart}" "${namespace}" "root user" "podSecurityContext.runAsUser must be a non-zero uid" --set secrets.existingSecret=s --set podSecurityContext.runAsUser=0
+      refuses "${chart}" "${namespace}" "writable root filesystem" "securityContext.readOnlyRootFilesystem must be true" --set secrets.existingSecret=s --set securityContext.readOnlyRootFilesystem=false
+      refuses "${chart}" "${namespace}" "privilege escalation" "securityContext.allowPrivilegeEscalation must be false" --set secrets.existingSecret=s --set securityContext.allowPrivilegeEscalation=true
+      refuses "${chart}" "${namespace}" "mounted ServiceAccount token" "serviceAccount.automountServiceAccountToken must be false" --set secrets.existingSecret=s --set serviceAccount.automountServiceAccountToken=true
+      refuses "${chart}" "${namespace}" "metadata endpoint reachable" "must exclude 169.254.0.0/16" --set secrets.existingSecret=s --set 'networkPolicy.egress.excludedCidrs={10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}'
+      refuses "${chart}" "${namespace}" "cluster network reachable" "must exclude 10.0.0.0/8" --set secrets.existingSecret=s --set 'networkPolicy.egress.excludedCidrs={169.254.0.0/16}'
+      refuses "${chart}" "${namespace}" "wildcard CORS" "corsOrigins" --set secrets.existingSecret=s --set 'server.corsOrigins={*}'
+      refuses "${chart}" "${namespace}" "unauthenticated Ingress" "requires an API_KEY for its bearer-token protection" --set hardening.allowInlineSecrets=true --set secrets.ANTHROPIC_API_KEY=ci-placeholder --set ingress.enabled=true
+      refuses "${chart}" "${namespace}" "unknown values key" "totallyNotAValue" --set secrets.existingSecret=s --set totallyNotAValue=1
+      refuses "${chart}" "${namespace}" "unauthenticated LoadBalancer" "requires an API_KEY for its bearer-token protection" --set hardening.allowInlineSecrets=true --set secrets.ANTHROPIC_API_KEY=ci-placeholder --set service.type=LoadBalancer
+      refuses "${chart}" "${namespace}" "unauthenticated access from another namespace" "requires an API_KEY for its bearer-token protection" --set hardening.allowInlineSecrets=true --set secrets.ANTHROPIC_API_KEY=ci-placeholder --set 'networkPolicy.ingress.allowedNamespaces={other}'
+      refuses "${chart}" "${namespace}" "Ingress without TLS" "ingress.enabled=true without ingress.tls" --set secrets.existingSecret=s --set ingress.enabled=true
+      refuses "${chart}" "${namespace}" "shared subscription session" "auth.method=session is for one person's own use" --set secrets.existingSecret=s --set auth.method=session --set 'networkPolicy.ingress.allowedNamespaces={other}'
+      refuses "${chart}" "${namespace}" "shared subscription session with hardening off" "auth.method=session is for one person's own use" --set secrets.existingSecret=s --set auth.method=session --set service.type=LoadBalancer --set hardening.enabled=false
       ;;
   esac
   if [[ "${guardrail_failures}" != 0 ]]; then
