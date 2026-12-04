@@ -1,8 +1,8 @@
 # Air-gapped overlay: every image pulled from a private registry by digest.
 # Mirror the chart's default image (Ankra's patched, cosign-signed build) into
 # your registry first, e.g.
-#   crane copy ghcr.io/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.6 \
-#     harbor.internal/mirror/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.6
+#   crane copy ghcr.io/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.7 \
+#     harbor.internal/mirror/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.7
 # A copy keeps the digest, so the chart's default digest still applies.
 
 global:
@@ -12,7 +12,7 @@ images:
   ccm:
     repository: mirror/ankraio/images/upcloud-cloud-controller-manager
     # Pinning by digest beats tag for supply-chain guarantees. Left unset, the
-    # chart's default digest (the multi-arch index of v1.2.3-ankra.6) is used.
+    # chart's default digest (the multi-arch index of v1.2.3-ankra.7) is used.
 
 imagePullSecrets:
   - name: harbor-pull-secret

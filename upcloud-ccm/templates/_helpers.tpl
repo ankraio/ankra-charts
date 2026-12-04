@@ -240,7 +240,7 @@ Validate required values. Called at the top of every template that depends on th
 {{- if and (eq (toString .Values.ccmConfig.loadBalancerBackendAddressSource) "private-network") (include "upcloud-ccm.isStockImage" .) }}
 {{- fail (printf "ccmConfig.loadBalancerBackendAddressSource=private-network needs Ankra's patched CCM build, but images.ccm.repository is the stock upstream image (%s). Stock ignores the key: the Service gets an EXTERNAL-IP and the load balancer serves 503. Use the chart's default image (ghcr.io/ankraio/images/upcloud-cloud-controller-manager) or set loadBalancerBackendAddressSource=node-internal-ip." .Values.images.ccm.repository) }}
 {{- end }}
-{{- if and (include "upcloud-ccm.isStockImage" .) (eq (toString .Values.images.ccm.digest) "sha256:f2cc871ea170395f9f1c73b7c66d004df08ab2e6f7c4246591211fad82401d8d") }}
+{{- if and (include "upcloud-ccm.isStockImage" .) (has (toString .Values.images.ccm.digest) (list "sha256:e637c76498afa341805ec8fb19a564a00d3c5e76ca034646228f70567f2af7ce" "sha256:f2cc871ea170395f9f1c73b7c66d004df08ab2e6f7c4246591211fad82401d8d")) }}
 {{- fail "images.ccm.repository is the stock upstream image but images.ccm.digest is still the chart's default, which is the digest of Ankra's patched build and does not exist in the stock repository. Set images.ccm.digest to the stock digest, or clear it to pull by images.ccm.tag." }}
 {{- end }}
 {{- end }}

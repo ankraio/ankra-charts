@@ -7,7 +7,7 @@ election, hardened pod security defaults, optional ServiceMonitor, and an
 opt-in NetworkPolicy.
 
 By default it runs Ankra's signed build of upstream v1.2.3,
-`ghcr.io/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.6`
+`ghcr.io/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.7`
 (pinned by digest; see [Image](#image)). UpCloud's stock image stays
 selectable.
 
@@ -96,7 +96,7 @@ controller never reads one, the credentials arrive as environment variables.
 
 ## Image
 
-| | Default (`v1.2.3-ankra.6`) | Stock upstream (`v1.2.3`) |
+| | Default (`v1.2.3-ankra.7`) | Stock upstream (`v1.2.3`) |
 |---|---|---|
 | Repository | `ghcr.io/ankraio/images/upcloud-cloud-controller-manager` | `ghcr.io/upcloudltd/cloud-controller-manager` |
 | grpc | raised past CVE-2026-33186 | 1.65.0 (vulnerable) |
@@ -109,7 +109,7 @@ The default build is upstream v1.2.3 with the patches in
 [`images/upcloud-ccm`](../images/upcloud-ccm) applied. Verify it with:
 
 ```bash
-cosign verify ghcr.io/ankraio/images/upcloud-cloud-controller-manager@sha256:f2cc871ea170395f9f1c73b7c66d004df08ab2e6f7c4246591211fad82401d8d \
+cosign verify ghcr.io/ankraio/images/upcloud-cloud-controller-manager@sha256:e637c76498afa341805ec8fb19a564a00d3c5e76ca034646228f70567f2af7ce \
   --certificate-identity https://github.com/ankraio/ankra-charts/.github/workflows/charts-upcloud-ccm-image.yml@refs/heads/main \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -288,7 +288,7 @@ Leader election + rolling update strategy (`maxUnavailable: 0`) keeps at
 least one CCM replica serving throughout the upgrade.
 
 See [CHANGELOG.md](CHANGELOG.md) for version-specific upgrade notes; 0.5.0
-changes the default image and the credential variables.
+changed the default image and the credential variables.
 
 ## Configuration reference
 
@@ -311,8 +311,8 @@ See [`values.yaml`](values.yaml) for the full list of values. Key knobs:
 | `rbac.create` | `true` | Renders ClusterRole + ClusterRoleBinding. Set `false` if your cluster ships CCM RBAC. |
 | `images.ccm.registry` | `ghcr.io` | Overridden by `global.imageRegistry`. |
 | `images.ccm.repository` | `ankraio/images/upcloud-cloud-controller-manager` | Ankra's patched build; `upcloudltd/cloud-controller-manager` for stock. |
-| `images.ccm.tag` | `"v1.2.3-ankra.6"` | Used when `digest` is empty; empty falls back to `.Chart.AppVersion`. |
-| `images.ccm.digest` | `sha256:f2cc871e...` | Multi-arch index of `v1.2.3-ankra.6`; takes precedence over `tag`. |
+| `images.ccm.tag` | `"v1.2.3-ankra.7"` | Used when `digest` is empty; empty falls back to `.Chart.AppVersion`. |
+| `images.ccm.digest` | `sha256:e637c764...` | Multi-arch index of `v1.2.3-ankra.7`; takes precedence over `tag`. |
 | `metrics.serviceMonitor.enabled` | `false` | Opt-in Prometheus Operator integration. |
 | `metrics.podMonitor.enabled` | `false` | Direct pod scraping (alternative to ServiceMonitor). |
 | `metrics.prometheusRule.enabled` | `false` | Render recommended alert rules. |
