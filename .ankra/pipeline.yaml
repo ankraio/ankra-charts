@@ -153,6 +153,7 @@ stages:
       - { set: "shared" }
     run: |-
       bash ci/run.sh shellcheck scripts/*.sh ci/*.sh
+      bash ci/unpublished-charts-test.sh
 
   - name: "secret-scan"
     kind: "run"

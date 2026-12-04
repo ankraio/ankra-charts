@@ -5,9 +5,15 @@ name: charts-publish
 # Published as:
 #   oci://ghcr.io/ankraio/ankra-charts/<chart>:<version>
 #
-# Each chart is published independently; pushing the same chart+version twice
-# is treated as a no-op (the step checks GHCR before packaging). Chart
-# directories are discovered automatically via scripts/discover-charts.sh.
+# A run publishes only the chart versions GHCR does not have yet
+# (scripts/unpublished-charts.sh); a published version is immutable and there is
+# no way to push over one. It then checks that the current version of every
+# chart is on GHCR, signed and attested, so a push whose signing failed cannot
+# be mistaken for a release.
+#
+# The schedule is the safety net for a merge whose push event GitHub dropped
+# (f9c05dc, 2026-11-30): without it that release is published by the next chart
+# merge, or never.
 #
 # Every pushed artifact is signed with cosign (keyless, GitHub OIDC) and carries
 # an SPDX SBOM attestation, so consumers can prove a chart came from this
@@ -25,13 +31,11 @@ on:
       - "*/values.yaml"
       - "*/templates/**"
       - "scripts/discover-charts.sh"
+      - "scripts/unpublished-charts.sh"
       - ".github/workflows/charts-publish.yml"
+  schedule:
+    - cron: "23 */6 * * *"
   workflow_dispatch:
-    inputs:
-      force:
-        description: "Re-push even if the version already exists in GHCR"
-        type: boolean
-        default: false
 
 concurrency:
   group: charts-publish-${{ github.ref }}
@@ -43,7 +47,10 @@ permissions:
 env:
   OCI_REGISTRY: ghcr.io/${{ github.repository_owner }}/ankra-charts
   HELM_VERSION: v3.22.1
-  COSIGN_VERSION: v2.6.5
+  # Stays on cosign v2: v3 writes its signatures in a format cosign v2.6.0 and
+  # older cannot find ("no signatures found"), while a v2 signature verifies on
+  # both majors. Sigstore supports the last v2 release alongside v3.
+  COSIGN_VERSION: v2.6.6
   # The exact certificate identity every chart is signed with. A dispatch from
   # any other ref is refused below.
   SIGNING_IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/charts-publish.yml@refs/heads/main
@@ -55,23 +62,28 @@ jobs:
     # GHCR or sign with a branch identity.
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
     outputs:
       charts: ${{ steps.discover.outputs.charts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - id: discover
+      - name: Find the chart versions that are not on GHCR
+        id: discover
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          charts_json="$(bash scripts/discover-charts.sh | jq -R -s -c 'split("\n") | map(select(length > 0))')"
-          if [[ "${charts_json}" == "[]" ]]; then
-            echo "No chart directories found." >&2
-            exit 1
-          fi
-          echo "charts=${charts_json}" >> "$GITHUB_OUTPUT"
+          unpublished="$(bash scripts/unpublished-charts.sh)"
+          echo "To publish: ${unpublished:-nothing, every Chart.yaml version is on GHCR}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "charts=$(jq -R -s -c 'split("\n") | map(select(length > 0))' <<< "${unpublished}")" >> "$GITHUB_OUTPUT"
 
   publish:
     name: publish ${{ matrix.chart }}
     needs: discover
+    if: needs.discover.outputs.charts != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -109,29 +121,19 @@ jobs:
             --username "${{ github.actor }}" \
             --password-stdin
 
-      - name: Check if version already exists
-        id: exists
+      # Asked again here because "Re-run failed jobs" reuses the discover
+      # job's answer: a job that failed after its push must not push again.
+      - name: Refuse to publish over an existing version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          name="${{ steps.meta.outputs.chart_name }}"
-          version="${{ steps.meta.outputs.chart_version }}"
-          force="${{ github.event.inputs.force || 'false' }}"
-          if [[ "${force}" == "true" ]]; then
-            echo "force=true; will push regardless"
-            echo "skip=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if helm show chart "oci://${OCI_REGISTRY}/${name}" --version "${version}" \
-               > /dev/null 2>&1; then
-            echo "::notice::${name}:${version} already published; skipping. Bump version: in Chart.yaml to publish a new release."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "${name}:${version} not yet published; proceeding"
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+          if [[ -z "$(bash scripts/unpublished-charts.sh "${{ matrix.chart }}")" ]]; then
+            echo "::error::${{ steps.meta.outputs.chart_name }} ${{ steps.meta.outputs.chart_version }} is already on GHCR. Published versions are immutable: raise version: in ${{ matrix.chart }}/Chart.yaml."
+            exit 1
           fi
 
       - name: helm lint
-        if: steps.exists.outputs.skip == 'false'
         run: |
           set -euo pipefail
           case "${{ matrix.chart }}" in
@@ -156,16 +158,12 @@ jobs:
           esac
 
       - name: Install cosign
-        if: steps.exists.outputs.skip == 'false'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          # Kept on cosign v2: cosign v3 changes the default signature and
-          # bundle format, which is a separate, deliberate change.
           cosign-release: ${{ env.COSIGN_VERSION }}
 
       - name: Package and push to GHCR (OCI)
         id: push
-        if: steps.exists.outputs.skip == 'false'
         run: |
           set -euo pipefail
           mkdir -p /tmp/packages
@@ -183,7 +181,6 @@ jobs:
           echo "signing_ref=${OCI_REGISTRY}/${{ steps.meta.outputs.chart_name }}@${digest}" >> "$GITHUB_OUTPUT"
 
       - name: Generate an SBOM for the chart
-        if: steps.exists.outputs.skip == 'false'
         uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           path: ${{ matrix.chart }}
@@ -193,7 +190,6 @@ jobs:
           upload-release-assets: false
 
       - name: Sign and attest the pushed chart
-        if: steps.exists.outputs.skip == 'false'
         env:
           COSIGN_YES: "true"
         run: |
@@ -209,44 +205,53 @@ jobs:
             --predicate /tmp/sbom.spdx.json \
             "${{ steps.push.outputs.signing_ref }}"
 
-      - name: Verify what we just published
-        if: steps.exists.outputs.skip == 'false'
-        run: |
-          set -euo pipefail
-          cosign verify \
-            --certificate-identity "${SIGNING_IDENTITY}" \
-            --certificate-oidc-issuer "${OIDC_ISSUER}" \
-            "${{ steps.push.outputs.signing_ref }}" > /dev/null
-          cosign verify-attestation \
-            --type spdxjson \
-            --certificate-identity "${SIGNING_IDENTITY}" \
-            --certificate-oidc-issuer "${OIDC_ISSUER}" \
-            "${{ steps.push.outputs.signing_ref }}" > /dev/null
-          echo "signature and SBOM attestation verified"
-
       - name: Summary
-        if: always()
         run: |
           {
             echo "### \`${{ steps.meta.outputs.chart_name }}\` @ \`${{ steps.meta.outputs.chart_version }}\`"
             echo
-            if [[ "${{ steps.exists.outputs.skip }}" == "true" ]]; then
-              echo "Already published - skipped."
-            else
-              echo "Published \`${{ steps.meta.outputs.oci_ref }}\` (\`${{ steps.push.outputs.digest }}\`), signed and attested."
-              echo
-              echo '```bash'
-              echo "helm install ${{ steps.meta.outputs.chart_name }} \\"
-              echo "  ${{ steps.meta.outputs.oci_ref }} \\"
-              echo "  --version ${{ steps.meta.outputs.chart_version }}"
-              echo '```'
-              echo
-              echo "Verify:"
-              echo
-              echo '```bash'
-              echo "cosign verify ${{ steps.push.outputs.signing_ref }} \\"
-              echo "  --certificate-identity ${SIGNING_IDENTITY} \\"
-              echo "  --certificate-oidc-issuer ${OIDC_ISSUER}"
-              echo '```'
-            fi
+            echo "Published \`${{ steps.meta.outputs.oci_ref }}\` (\`${{ steps.push.outputs.digest }}\`), signed and attested."
+            echo
+            echo '```bash'
+            echo "helm install ${{ steps.meta.outputs.chart_name }} \\"
+            echo "  ${{ steps.meta.outputs.oci_ref }} \\"
+            echo "  --version ${{ steps.meta.outputs.chart_version }}"
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  verify:
+    name: every chart version is on GHCR, signed and attested
+    needs: [discover, publish]
+    # Also when there was nothing to publish, and when one chart failed.
+    if: ${{ !cancelled() && needs.discover.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+
+      # With no registry login, the way a consumer verifies, so a package that is
+      # not public fails too.
+      - name: Verify the current version of every chart
+        run: |
+          set -euo pipefail
+          failed=0
+          while IFS= read -r chart; do
+            version="$(grep -E '^version:' "${chart}/Chart.yaml" | awk '{print $2}' | tr -d '"')"
+            reference="${OCI_REGISTRY}/${chart}:${version}"
+            if cosign verify "${reference}" \
+                --certificate-identity "${SIGNING_IDENTITY}" \
+                --certificate-oidc-issuer "${OIDC_ISSUER}" > /dev/null \
+              && cosign verify-attestation --type spdxjson "${reference}" \
+                --certificate-identity "${SIGNING_IDENTITY}" \
+                --certificate-oidc-issuer "${OIDC_ISSUER}" > /dev/null; then
+              echo "verified ${reference}"
+            else
+              echo "::error::${reference} is missing from GHCR, not public, unsigned or unattested. If it was pushed unsigned, raise version: in ${chart}/Chart.yaml to release it again; a published version is never replaced."
+              failed=1
+            fi
+          done < <(bash scripts/discover-charts.sh)
+          exit "${failed}"
