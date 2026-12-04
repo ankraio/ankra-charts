@@ -3102,6 +3102,70 @@ entries:
       artifacthub.io/category: integration-delivery
       artifacthub.io/changes: |
         - kind: security
+          description: "The default image is v1.2.3-ankra.7: the same source as ankra.6, rebuilt with Go 1.26.11 (GO-2026-6859) on Alpine 3.24.4."
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: cloud-controller-manager
+          image: ghcr.io/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.7@sha256:e637c76498afa341805ec8fb19a564a00d3c5e76ca034646228f70567f2af7ce
+        - name: kubectl-test-hook
+          image: docker.io/alpine/k8s:1.31.13@sha256:7a319b15cfc99c9aaa27ec9891d6b4ca24632b795908591c7b0ba89b03549e0a
+          whitelisted: true
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Source
+          url: https://github.com/ankraio/ankra-charts
+        - name: Helm repo (helm repo add)
+          url: https://ankraio.github.io/ankra-charts
+        - name: Default image (Ankra build of upstream v1.2.3)
+          url: https://github.com/ankraio/ankra-charts/tree/main/images/upcloud-ccm
+        - name: Upstream image (GHCR)
+          url: https://ghcr.io/upcloudltd/cloud-controller-manager
+        - name: Chart (OCI)
+          url: oci://ghcr.io/ankraio/ankra-charts/upcloud-ccm
+      artifacthub.io/maintainers: |
+        - name: Ankra AB
+          email: admin@ankra.io
+      artifacthub.io/operator: "false"
+      artifacthub.io/prerelease: "false"
+      artifacthub.io/recommendations: |
+        - url: https://artifacthub.io/packages/helm/ankra-charts/upcloud-csi
+      category: Infrastructure
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: v1.2.3-ankra.7
+    created: "2026-12-04T18:03:09.456945117Z"
+    description: UpCloud Cloud Controller Manager for Kubernetes - leader-elected,
+      hardened, with built-in Prometheus alerts & Grafana dashboard.
+    digest: 8e8d7fe479cd381934729343fcb797146df792c22c4bdb0b5a040b962cbce923
+    home: https://github.com/ankraio/ankra-charts/tree/main/upcloud-ccm
+    icon: https://ankra.io/images/apple-touch-icon.png
+    keywords:
+    - upcloud
+    - ccm
+    - cloud-controller-manager
+    - cloud-provider
+    - load-balancer
+    - k3s
+    - observability
+    - prometheus
+    - grafana
+    kubeVersion: '>=1.27.0-0'
+    maintainers:
+    - email: admin@ankra.io
+      name: Ankra AB
+      url: https://ankra.io
+    name: upcloud-ccm
+    sources:
+    - https://github.com/ankraio/ankra-charts/tree/main/upcloud-ccm
+    - https://upcloud.com/community/tutorials/getting-started-upcloud-kubernetes-services
+    type: application
+    urls:
+    - https://ankraio.github.io/ankra-charts/upcloud-ccm-0.5.1.tgz
+    version: 0.5.1
+  - annotations:
+      artifacthub.io/category: integration-delivery
+      artifacthub.io/changes: |
+        - kind: security
           description: "The default image is now Ankra's signed build of upstream v1.2.3 (v1.2.3-ankra.6, pinned by digest), which raises grpc past CVE-2026-33186 and golang.org/x/crypto past CVE-2026-56854 and carries the PLA-945 load balancer convergence fix. Stock upstream stays selectable."
         - kind: security
           description: "The ClusterRole no longer grants get/list/watch on Secrets cluster-wide. Neither upstream nor the patches read a Secret."
@@ -4185,4 +4249,4 @@ entries:
     urls:
     - https://ankraio.github.io/ankra-charts/upcloud-csi-0.3.0.tgz
     version: 0.3.0
-generated: "2026-12-01T10:27:44.87600341Z"
+generated: "2026-12-04T18:03:09.454742747Z"
