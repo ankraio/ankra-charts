@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Refuse a pull request that changes a chart without raising its version.
+# Refuse a pull request that changes a chart without raising its version, or an
+# image under images/ without a new tag.
 #
 # A published chart version is immutable: the OCI push refuses an existing
 # version and the Pages publish skips one, so a change merged under the old
@@ -12,6 +13,10 @@
 # (README.md, CHANGELOG.md, README.md.gotmpl) and the helm-unittest suites
 # under <chart>/tests/. A chart that does not exist on main yet has nothing to
 # compare with and passes.
+#
+# A published image tag is immutable too: merged under the old tag, a change to
+# images/<name>/ is never published. Every file counts, as it does in the image
+# workflows.
 #
 # Usage: ci/version-bump-check.sh [base ref, default origin/main]
 set -euo pipefail
@@ -39,6 +44,19 @@ echo "comparing HEAD $(git rev-parse --short HEAD) with main $(git rev-parse --s
 chart_version() {
   # chart_version <commit> <chart>: the version: line of <chart>/Chart.yaml.
   git show "$1:$2/Chart.yaml" 2> /dev/null | yq -r '.version // ""'
+}
+
+# image_tag <commit> <image>: what decides the tag images/<image> is published
+# under.
+image_tag() {
+  if [[ "$2" == checkov ]]; then
+    git show "$1:.ankra/pipeline.yaml" | sed -n 's/^ *PUBLIC_IMAGE: //p'
+    return
+  fi
+  git show "$1:images/$2/Dockerfile" 2> /dev/null | sed -nE \
+    -e 's/^# (image-(version|revision): .*)/\1/p' \
+    -e 's/^# (v[0-9.]+) - the commit is what gets fetched.*/\1/p' \
+    -e 's/^ARG UPSTREAM_IMAGE=([^@]+)@.*/\1/p' || true
 }
 
 exempt() {
@@ -83,8 +101,25 @@ while IFS= read -r chart; do
   echo "  and add the change to its artifacthub.io/changes annotation and CHANGELOG.md." >&2
 done < <(bash scripts/discover-charts.sh .)
 
+for dockerfile in images/*/Dockerfile; do
+  image="$(basename "$(dirname "${dockerfile}")")"
+  git diff --quiet "${merge_base}" HEAD -- "images/${image}/" && continue
+  checked=$((checked + 1))
+  if [[ "$(image_tag HEAD "${image}")" != "$(image_tag "${base_ref}" "${image}")" ]]; then
+    echo "images/${image}: new tag"
+    continue
+  fi
+  failures=$((failures + 1))
+  echo "ERROR: images/${image}: changed, but it would be published under the tag that is already out" >&2
+  if [[ "${image}" == checkov ]]; then
+    echo "  Raise the -ankra.N suffix of PUBLIC_IMAGE in .ankra/pipeline.yaml." >&2
+  else
+    echo "  Raise the '# image-version' or '# image-revision' line in ${dockerfile}." >&2
+  fi
+done
+
 if [[ "${failures}" -gt 0 ]]; then
-  echo "version-bump-check: ${failures} chart(s) changed without a version bump; published versions are immutable" >&2
+  echo "version-bump-check: ${failures} chart(s) or image(s) changed without a bump; published versions are immutable" >&2
   exit 1
 fi
-echo "version-bump-check: ${checked} changed chart(s), every one bumped"
+echo "version-bump-check: ${checked} changed chart(s) and image(s), every one bumped"

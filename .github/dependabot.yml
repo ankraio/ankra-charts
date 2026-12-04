@@ -4,9 +4,9 @@
 # `# vX.Y.Z` comment, so the SHA pinning stays reviewable rather than rotting.
 #
 # Dependabot only opens pull requests; nothing merges on its own. A base-image
-# bump under images/<name>/ changes that image's source, so its image workflow
-# refuses to publish it under the existing tag: bump the Dockerfile's
-# `# image-revision` (or `# image-version`) in the same pull request.
+# bump under images/<name>/ needs a new image tag to be published, so its pull
+# request fails ci/version-bump-check.sh until somebody raises the Dockerfile's
+# `# image-revision` (or `# image-version`) in it.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -39,6 +39,13 @@ updates:
       # checkov's Dockerfile asserts its exact version (checkov --version) and
       # carries Ankra fixes on top: a checkov move is a hand-made rebuild.
       - dependency-name: "bridgecrew/checkov"
+      # Moving to another Python or Go line is done by hand and tested. Patch and
+      # digest updates still arrive. Python 3.12 gets security fixes until
+      # 2028-10, Go 1.26 until Go 1.28 is out (expected 2027-02).
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "golang"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       docker-base-images:
         patterns:
