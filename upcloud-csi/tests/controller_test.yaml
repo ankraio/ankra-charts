@@ -1,17 +1,17 @@
-suite: controller statefulset
+suite: controller deployment
 templates:
-  - templates/controller-statefulset.yaml
+  - templates/controller-deployment.yaml
   - templates/secret.yaml
 release:
   name: ut
   namespace: kube-system
 
 tests:
-  - it: renders a StatefulSet with 5 containers
-    template: templates/controller-statefulset.yaml
+  - it: renders a Deployment with 5 containers
+    template: templates/controller-deployment.yaml
     asserts:
       - isKind:
-          of: StatefulSet
+          of: Deployment
       - equal:
           path: metadata.name
           value: ut-upcloud-csi-controller
@@ -20,7 +20,7 @@ tests:
           count: 5
 
   - it: defaults to reusing the upcloud-ccm Secret
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     asserts:
       - equal:
           path: spec.template.spec.containers[4].env[1].valueFrom.secretKeyRef.name
@@ -43,7 +43,7 @@ tests:
           value: ut-upcloud-csi-credentials
 
   - it: honors global.imageRegistry
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       global.imageRegistry: harbor.internal
     asserts:
@@ -55,7 +55,7 @@ tests:
           pattern: "^harbor\\.internal/upcloudltd/upcloud-csi[:@]"
 
   - it: drops privileges everywhere in the controller pod
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     asserts:
       - equal:
           path: spec.template.spec.securityContext.runAsNonRoot
@@ -65,7 +65,7 @@ tests:
           value: false
 
   - it: pins to control-plane via nodeAffinity Exists (k3s-safe, no exact-match nodeSelector)
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     asserts:
       # An exact-match nodeSelector of control-plane="" never matches k3s
       # (label value "true") and would wedge the controller as Pending, which
@@ -79,7 +79,7 @@ tests:
             operator: Exists
 
   - it: defaults every sidecar to its current kubernetes-csi release
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
@@ -98,7 +98,7 @@ tests:
           value: ghcr.io/upcloudltd/upcloud-csi@sha256:f1076fc7a7e6743a8190bf3f54b360168d8e98003a8fab81f9c0a9ead88c9d0d
 
   - it: falls back to the sidecar tag when its digest is cleared
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       images.provisioner.digest: ""
     asserts:
@@ -107,7 +107,7 @@ tests:
           value: registry.k8s.io/sig-storage/csi-provisioner:v6.4.1
 
   - it: passes username and password by default, and no token
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     asserts:
       - contains:
           path: spec.template.spec.containers[4].env
@@ -127,7 +127,7 @@ tests:
                 key: token
 
   - it: passes only UPCLOUD_TOKEN with authMethod=token on an existing Secret
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       credentials.authMethod: token
       credentials.existingSecret: upcloud-storage-token
@@ -145,7 +145,7 @@ tests:
           count: 3
 
   - it: honours credentials.tokenKey
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       credentials.authMethod: token
       credentials.tokenKey: api-token
@@ -170,7 +170,7 @@ tests:
           path: stringData.password
 
   - it: infers token auth from credentials.token in the controller
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       credentials.create: true
       credentials.existingSecret: ""
@@ -194,7 +194,7 @@ tests:
           errorPattern: "requires credentials.token"
 
   - it: refuses an unknown authMethod
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       credentials.authMethod: oauth
     asserts:
@@ -202,7 +202,7 @@ tests:
           errorPattern: "authMethod"
 
   - it: passes --zone to the controller when zone is set
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       zone: fi-hel1
     asserts:
@@ -211,7 +211,7 @@ tests:
           content: "--zone=fi-hel1"
 
   - it: passes no --zone to the controller by default
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     asserts:
       - notContains:
           path: spec.template.spec.containers[4].args
@@ -221,7 +221,7 @@ tests:
           content: "--mode=monolith"
 
   - it: appends controller.sidecarExtraArgs to the matching sidecar only
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       controller.sidecarExtraArgs.provisioner:
         - --feature-gates=Topology=false
@@ -242,10 +242,63 @@ tests:
           content: --workers=20
 
   - it: renders when controller.sidecarExtraArgs is null
-    template: templates/controller-statefulset.yaml
+    template: templates/controller-deployment.yaml
     set:
       controller.sidecarExtraArgs: null
     asserts:
       - lengthEqual:
           path: spec.template.spec.containers
           count: 5
+
+  - it: elects a leader for every sidecar, with one replica too
+    template: templates/controller-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--leader-election=true"
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: "--leader-election=true"
+      - contains:
+          path: spec.template.spec.containers[2].args
+          content: "--leader-election=true"
+      - contains:
+          path: spec.template.spec.containers[3].args
+          content: "--leader-election=true"
+
+  - it: stops the old controller pod before it starts the new one
+    template: templates/controller-deployment.yaml
+    asserts:
+      - equal:
+          path: spec.strategy
+          value:
+            type: RollingUpdate
+            rollingUpdate:
+              maxSurge: 0
+              maxUnavailable: 1
+
+  - it: drops the default rollingUpdate block when the strategy is Recreate
+    template: templates/controller-deployment.yaml
+    set:
+      controller.updateStrategy.type: Recreate
+    asserts:
+      - equal:
+          path: spec.strategy
+          value:
+            type: Recreate
+
+  - it: refuses a StatefulSet-only update strategy
+    template: templates/controller-deployment.yaml
+    set:
+      controller.updateStrategy.type: OnDelete
+    asserts:
+      - failedTemplate:
+          errorPattern: "Deployment strategy since chart 0.7.0"
+
+  - it: refuses a StatefulSet partition
+    template: templates/controller-deployment.yaml
+    set:
+      controller.updateStrategy.rollingUpdate.partition: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "Deployment strategy since chart 0.7.0"

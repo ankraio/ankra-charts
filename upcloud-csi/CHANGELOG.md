@@ -12,6 +12,43 @@ auto-bumps these.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-04
+
+### Upgrading
+
+- **The controller moves from a StatefulSet to a Deployment.** A plain
+  `helm upgrade` does it. A pre-upgrade hook Job
+  (`<release>-controller-migration`) scales the old StatefulSet to 0 and waits
+  until its pods are gone, then Helm creates the Deployment and deletes the
+  StatefulSet. Provision, attach, resize and snapshot calls wait for the new
+  pod, usually well under a minute; mounted volumes, PersistentVolumes, claims
+  and VolumeSnapshots are not touched. If the old pods do not terminate (their
+  node is down), the hook scales the StatefulSet back up and the upgrade fails
+  with the old controller running. `helm upgrade --no-hooks` skips this
+  protection: scale the StatefulSet to 0 yourself first.
+- **`controller.updateStrategy` is a Deployment strategy now.** `type:
+  OnDelete` and `rollingUpdate.partition` no longer exist; the chart refuses
+  to render them.
+- **Going back to 0.6.0 or older** (`helm rollback`) creates the StatefulSet
+  before it deletes the Deployment, and those charts have no hook to prevent
+  it. Scale the Deployment to 0 first.
+- **Names.** The controller pod is now `<release>-controller-<hash>` instead
+  of `<release>-controller-0`. The bundled alert and dashboard follow; change
+  your own queries on `kube_statefulset_*`.
+
+### Changed
+
+- **Controller Deployment**, like UpCloud's manifests since v1.5.2. A
+  StatefulSet pod on a lost node is never replaced until the node object is
+  deleted, which stopped every attach and detach in the cluster; a Deployment
+  starts a new one.
+- `controller.migrateStatefulSet` (default `true`) renders the hook above.
+
+### Fixed
+
+- csi-snapshotter ran without leader election when `controller.replicaCount`
+  is 1. All four sidecars now always hold a lease.
+
 ## [0.6.0] - 2026-11-30
 
 ### Upgrading

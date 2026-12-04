@@ -234,10 +234,16 @@ snapshotClasses:
     isDefault: false
     parameters: {}
 
-# -- Controller StatefulSet (csi-provisioner, csi-attacher, csi-resizer,
+# -- Controller Deployment (csi-provisioner, csi-attacher, csi-resizer,
 # csi-snapshotter, csi-upcloud-plugin).
 controller:
   replicaCount: 1
+  # -- Stop the controller StatefulSet of charts up to 0.6.0 before an upgrade
+  # creates the Deployment, so the two never run at once. A pre-upgrade hook
+  # Job scales that StatefulSet to 0 and waits until its pods are gone; the
+  # upgrade then deletes it. No-op once it is gone. Only turn this off if you
+  # stop the StatefulSet yourself.
+  migrateStatefulSet: true
   # -- PriorityClass for the controller pod.
   priorityClassName: system-cluster-critical
   # -- DNS policy. `ClusterFirst` works for the controller (no host network).
@@ -282,8 +288,14 @@ controller:
           app.kubernetes.io/name: upcloud-csi
   terminationGracePeriodSeconds: 60
   revisionHistoryLimit: 3
+  # -- Deployment update strategy (`RollingUpdate` or `Recreate`). The old pod
+  # is stopped before the new one starts; the sidecars' leases cover the time
+  # the old pod takes to terminate.
   updateStrategy:
     type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 65532

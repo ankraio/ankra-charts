@@ -271,6 +271,10 @@ Validate values.
 {{- if and .Values.rbac.create (not .Values.rbac.secretParameters) (include "upcloud-csi.usesSecretParameters" .) }}
 {{- fail "A StorageClass or VolumeSnapshotClass sets a csi.storage.k8s.io/*-secret-* parameter, but rbac.secretParameters=false leaves csi-provisioner and csi-snapshotter unable to read Secrets. Set rbac.secretParameters=true." }}
 {{- end }}
+{{- $us := default dict .Values.controller.updateStrategy -}}
+{{- if or (eq (toString $us.type) "OnDelete") (hasKey (default dict $us.rollingUpdate) "partition") }}
+{{- fail "controller.updateStrategy is a Deployment strategy since chart 0.7.0: type OnDelete and rollingUpdate.partition only exist on a StatefulSet. Remove them, or use type Recreate or RollingUpdate." }}
+{{- end }}
 {{- if .Values.zone }}
 {{- if not (regexMatch "^[a-z0-9][a-z0-9-]*$" .Values.zone) }}
 {{- fail (printf "zone must be an UpCloud zone such as fi-hel1 (got %q)" .Values.zone) }}

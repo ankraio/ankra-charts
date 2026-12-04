@@ -15,9 +15,9 @@ spec:
       rules:
         - alert: UpCloudCSIControllerDown
           expr: |
-            kube_statefulset_status_replicas_ready{
+            kube_deployment_status_replicas_ready{
               namespace="{{ include "upcloud-csi.namespace" . }}",
-              statefulset="{{ include "upcloud-csi.fullname" . }}-controller"
+              deployment="{{ include "upcloud-csi.fullname" . }}-controller"
             } < {{ .Values.controller.replicaCount }}
           for: {{ .Values.metrics.prometheusRule.alerts.controllerDown.for | default "5m" }}
           labels:
@@ -25,7 +25,7 @@ spec:
           annotations:
             summary: "UpCloud CSI controller has fewer Ready replicas than expected"
             description: |
-              StatefulSet {{ include "upcloud-csi.fullname" . }}-controller has
+              Deployment {{ include "upcloud-csi.fullname" . }}-controller has
               fewer Ready replicas than requested. PVC creation, attachment
               and resize will stall.
             runbook_url: {{ .Values.metrics.prometheusRule.alerts.controllerDown.runbookUrl | default "https://github.com/ankraio/ankra-charts/tree/main/upcloud-csi#troubleshooting" | quote }}

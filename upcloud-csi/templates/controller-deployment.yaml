@@ -1,14 +1,19 @@
 {{- include "upcloud-csi.validate" . -}}
 {{/*
-csi-upcloud-controller StatefulSet - vendored from UpCloud CSI v1.5.2
-setup-upcloud-csi.yaml (upstream switched to a Deployment in v1.5.2; this
-chart keeps the StatefulSet so an upgrade does not run two controllers side
-by side). Image references and pod-level defaults are
-exposed via values; sidecar args (csi-address, timeouts, leader-election)
-follow upstream, and controller.sidecarExtraArgs appends to each sidecar.
+csi-upcloud-controller Deployment - vendored from UpCloud CSI v1.5.2
+setup-upcloud-csi.yaml. Image references and pod-level defaults are exposed
+via values; sidecar args (csi-address, timeouts) follow upstream, and
+controller.sidecarExtraArgs appends to each sidecar.
+
+Every sidecar runs with leader election, whatever replicaCount is: a
+Deployment may start a new pod while the old one is still terminating, and
+the plugin container only ever acts on calls from the sidecars in its own pod,
+so the leases are what keeps two controllers from acting at once. Charts up to
+0.6.0 ran this pod as a StatefulSet whose csi-snapshotter held no lease;
+controller-migration-job.yaml stops that one before this Deployment exists.
 */}}
 apiVersion: apps/v1
-kind: StatefulSet
+kind: Deployment
 metadata:
   name: {{ include "upcloud-csi.fullname" . }}-controller
   namespace: {{ include "upcloud-csi.namespace" . }}
@@ -20,14 +25,21 @@ metadata:
     {{- . | nindent 4 }}
   {{- end }}
 spec:
-  serviceName: {{ include "upcloud-csi.fullname" . }}-controller
   replicas: {{ .Values.controller.replicaCount }}
   revisionHistoryLimit: {{ .Values.controller.revisionHistoryLimit }}
   selector:
     matchLabels:
       {{- include "upcloud-csi.controllerSelectorLabels" . | nindent 6 }}
-  updateStrategy:
-    {{- toYaml .Values.controller.updateStrategy | nindent 4 }}
+  {{- with .Values.controller.updateStrategy }}
+  strategy:
+    {{- /* The chart's default rollingUpdate block survives a values merge that
+           only sets type: Recreate, and the API refuses the two together. */}}
+    {{- if eq (toString .type) "Recreate" }}
+    type: Recreate
+    {{- else }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
   template:
     metadata:
       annotations:
@@ -170,11 +182,7 @@ spec:
             - "--csi-address=$(ADDRESS)"
             - "--v={{ .Values.controller.logVerbosity }}"
             - "--timeout=600s"
-            {{- if gt (int .Values.controller.replicaCount) 1 }}
             - "--leader-election=true"
-            {{- else }}
-            - "--leader-election=false"
-            {{- end }}
             {{- with (.Values.controller.sidecarExtraArgs | default dict).snapshotter }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

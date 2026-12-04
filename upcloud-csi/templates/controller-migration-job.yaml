@@ -1,0 +1,178 @@
+{{- include "upcloud-csi.validate" . -}}
+{{- if .Values.controller.migrateStatefulSet -}}
+{{- $hookName := printf "%s-controller-migration" (include "upcloud-csi.fullname" .) -}}
+{{- $controller := printf "%s-controller" (include "upcloud-csi.fullname" .) -}}
+{{- $namespace := include "upcloud-csi.namespace" . -}}
+{{- $waitSeconds := add (int .Values.controller.terminationGracePeriodSeconds) 60 -}}
+{{/*
+Pre-upgrade Job that stops the controller StatefulSet of charts up to 0.6.0.
+
+Helm creates the resources an upgrade adds before it deletes the ones it
+drops, so without this the new controller Deployment would run next to the old
+StatefulSet. Leader election does not cover that: with one replica the old
+csi-snapshotter ran with --leader-election=false and holds no lease, so two
+snapshotters would act on the same VolumeSnapshotContents.
+
+The Job scales the StatefulSet to 0 and waits until its pods are gone; only
+then does Helm create the Deployment, and it deletes the StatefulSet in the
+same upgrade. PersistentVolumes, claims, snapshots and mounted volumes are not
+touched: the controller is only needed for new provision, attach, resize and
+snapshot calls, which wait for the new pod.
+
+If the pods do not terminate in time (their node is down, say) or the Job is
+stopped, it scales the StatefulSet back up and fails, and so does the upgrade,
+with the old controller running. It gets one attempt: the next upgrade runs it
+again. Once the StatefulSet is gone this is a no-op.
+*/}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $hookName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "upcloud-csi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller-migration-hook
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $hookName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "upcloud-csi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller-migration-hook
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+rules:
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    resourceNames: [{{ $controller | quote }}]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets/scale"]
+    resourceNames: [{{ $controller | quote }}]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $hookName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "upcloud-csi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller-migration-hook
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    "helm.sh/hook-weight": "-5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+subjects:
+  - kind: ServiceAccount
+    name: {{ $hookName }}
+    namespace: {{ $namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $hookName }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $hookName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "upcloud-csi.labels" . | nindent 4 }}
+    app.kubernetes.io/component: controller-migration-hook
+  annotations:
+    "helm.sh/hook": pre-upgrade
+    # After the reclaimPolicy migration (10), which leaves the controller
+    # running: an upgrade that fails there has not stopped anything.
+    "helm.sh/hook-weight": "20"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  ttlSecondsAfterFinished: {{ .Values.defaultClassJob.ttlSecondsAfterFinished }}
+  activeDeadlineSeconds: {{ add $waitSeconds 120 }}
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "upcloud-csi.labels" . | nindent 8 }}
+        app.kubernetes.io/component: controller-migration-hook
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ $hookName }}
+      automountServiceAccountToken: true
+      securityContext:
+        {{- toYaml .Values.defaultClassJob.podSecurityContext | nindent 8 }}
+      {{- with .Values.defaultClassJob.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.defaultClassJob.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "upcloud-csi.image" (dict "image" .Values.images.kubectl "context" .) }}
+          imagePullPolicy: {{ .Values.images.kubectl.pullPolicy }}
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -eu
+              found="$(kubectl -n "${NAMESPACE}" get statefulset "${CONTROLLER}" --ignore-not-found -o name)"
+              if [ -z "${found}" ]; then
+                echo "No StatefulSet ${CONTROLLER}; the controller already runs as a Deployment"
+                exit 0
+              fi
+              restore() {
+                status=$?
+                if [ "${status}" -ne 0 ]; then
+                  echo "Scaling StatefulSet ${CONTROLLER} back to ${REPLICAS}; the upgrade does not continue"
+                  kubectl -n "${NAMESPACE}" scale statefulset "${CONTROLLER}" --replicas="${REPLICAS}"
+                fi
+                exit "${status}"
+              }
+              trap restore EXIT
+              trap 'exit 143' TERM INT
+              echo "Scaling StatefulSet ${CONTROLLER} to 0"
+              kubectl -n "${NAMESPACE}" scale statefulset "${CONTROLLER}" --replicas=0
+              waited=0
+              while true; do
+                pods="$(kubectl -n "${NAMESPACE}" get pods -l "${SELECTOR}" \
+                  -o jsonpath='{.items[?(@.metadata.ownerReferences[0].kind=="StatefulSet")].metadata.name}')"
+                if [ -z "${pods}" ]; then
+                  break
+                fi
+                if [ "${waited}" -ge "${WAIT_SECONDS}" ]; then
+                  echo "Still terminating after ${waited}s: ${pods}"
+                  exit 1
+                fi
+                sleep 2
+                waited=$((waited + 2))
+              done
+              echo "The StatefulSet controller has stopped; the upgrade replaces it with a Deployment"
+          env:
+            - name: NAMESPACE
+              value: {{ $namespace | quote }}
+            - name: CONTROLLER
+              value: {{ $controller | quote }}
+            - name: SELECTOR
+              value: "app=csi-upcloud-controller,app.kubernetes.io/instance={{ .Release.Name }},app.kubernetes.io/component=controller"
+            - name: REPLICAS
+              value: {{ .Values.controller.replicaCount | quote }}
+            - name: WAIT_SECONDS
+              value: {{ $waitSeconds | quote }}
+          securityContext:
+            {{- toYaml .Values.defaultClassJob.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.defaultClassJob.resources | nindent 12 }}
+{{- end }}

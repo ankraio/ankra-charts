@@ -1,0 +1,96 @@
+suite: controller StatefulSet migration hook
+templates:
+  - templates/controller-migration-job.yaml
+release:
+  name: ut
+  namespace: kube-system
+
+tests:
+  - it: renders SA + Role + RoleBinding + Job by default
+    asserts:
+      - hasDocuments:
+          count: 4
+
+  - it: no documents when the migration is opted out
+    set:
+      controller.migrateStatefulSet: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: runs before the upgrade creates the Deployment, after the reclaimPolicy migration
+    documentIndex: 3
+    asserts:
+      - isKind:
+          of: Job
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "20"
+
+  - it: gets one attempt, so a stopped Job never scales down a restored controller
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: spec.backoffLimit
+          value: 0
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+
+  - it: names the StatefulSet older charts rendered and the selector its pods carry
+    documentIndex: 3
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: CONTROLLER
+            value: ut-upcloud-csi-controller
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SELECTOR
+            value: app=csi-upcloud-controller,app.kubernetes.io/instance=ut,app.kubernetes.io/component=controller
+
+  - it: waits longer than a controller pod may take to terminate
+    documentIndex: 3
+    set:
+      controller.terminationGracePeriodSeconds: 90
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: WAIT_SECONDS
+            value: "150"
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 270
+
+  - it: may read and scale that one StatefulSet and list pods, nothing else
+    documentIndex: 1
+    asserts:
+      - isKind:
+          of: Role
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["apps"]
+              resources: ["statefulsets"]
+              resourceNames: ["ut-upcloud-csi-controller"]
+              verbs: ["get"]
+            - apiGroups: ["apps"]
+              resources: ["statefulsets/scale"]
+              resourceNames: ["ut-upcloud-csi-controller"]
+              verbs: ["get", "patch", "update"]
+            - apiGroups: [""]
+              resources: ["pods"]
+              verbs: ["list"]
+
+  - it: uses the shell-capable kubectl image, not distroless
+    documentIndex: 3
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: alpine/k8s
