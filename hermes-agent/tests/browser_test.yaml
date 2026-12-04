@@ -176,12 +176,12 @@ tests:
     set:
       mcp.servers.camoufox.command: npx
     asserts:
-      # Order matters: the init container has no CAP_FOWNER, so chmod after
+      # Order matters: without CAP_FOWNER (0.4.0's list), chmod after
       # the chown fails (it did on kind), and so does chmod on a file the
       # agent already owns from an earlier start, unless it is taken back.
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[0]
-          pattern: 'chown 0:0 "/opt/data/config.yaml"; fi\n\s*cp "/bootstrap/config.yaml" "/opt/data/config.yaml"\n\s*chmod 0600 "/opt/data/config.yaml"\n\s*chown "\$\{HERMES_UID\}:\$\{HERMES_GID\}" "/opt/data/config.yaml"'
+          pattern: 'chown 0:0 "\$config"; fi\n\s*cp "/bootstrap/config.yaml" "\$config"\n\s*chmod 0600 "\$config"\n\s*chown "\$\{HERMES_UID\}:\$\{HERMES_GID\}" "\$config"'
       - matchRegex:
           path: spec.template.spec.initContainers[0].args[0]
           pattern: 'chown 0:0 "/opt/data/SOUL.md"; fi\n\s*cp "/bootstrap/SOUL.md" "/opt/data/SOUL.md"\n\s*chmod 0600 "/opt/data/SOUL.md"\n\s*chown "\$\{HERMES_UID\}:\$\{HERMES_GID\}" "/opt/data/SOUL.md"'

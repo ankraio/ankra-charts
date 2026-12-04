@@ -5,6 +5,15 @@
 {{- $bootstrapConfigPath := printf "/bootstrap/%s" .Values.bootstrap.configKey -}}
 {{- $bootstrapSoulPath := printf "/bootstrap/%s" .Values.bootstrap.soulKey -}}
 {{- $overwrite := ternary "true" "false" .Values.bootstrap.overwrite -}}
+{{- $resetOnRestart := ternary "true" "false" (default false .Values.bootstrap.resetOnRestart) -}}
+{{- /* Settings outside config.yaml that decide what Hermes writes into it on a first start. */ -}}
+{{- $camofoxUrl := "" -}}
+{{- if .Values.camofox.enabled }}{{- $camofoxUrl = include "hermes-agent.camofoxUrl" . -}}{{- end -}}
+{{- $seedSettings := dict "camofox" $camofoxUrl "cdp" .Values.browser.cdp.enabled "env" .Values.env "extraEnv" .Values.extraEnv "lazyInstalls" .Values.lazyInstalls.enabled | toJson | sha256sum | trunc 16 -}}
+{{- /* An explicit env entry wins over envFrom, and extraEnv over env, as in the agent container. */ -}}
+{{- $apiServerKeyEnv := dict -}}
+{{- if hasKey (.Values.env | default dict) "API_SERVER_KEY" }}{{- $apiServerKeyEnv = dict "name" "API_SERVER_KEY" "value" (printf "%v" .Values.env.API_SERVER_KEY) -}}{{- end -}}
+{{- range .Values.extraEnv }}{{- if eq .name "API_SERVER_KEY" }}{{- $apiServerKeyEnv = . -}}{{- end -}}{{- end -}}
 {{- $image := include "hermes-agent.image" . -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -83,16 +92,40 @@ spec:
               # image entrypoint, so it can put that right.
               chown -R "${HERMES_UID}:${HERMES_GID}" {{ $mountPath | quote }}
               mkdir -p {{ printf "%s/home" $mountPath | quote }}
-              # The seeded files end up mode 0600 and owned by the agent. This
-              # container has no CAP_FOWNER, so it may chmod (and, in a sticky
-              # directory, open) only a file it owns: take a file left by an
+              # The seeded files end up mode 0600 and owned by the agent. An
+              # install that keeps its own capability list may lack CAP_FOWNER,
+              # where root may chmod only a file it owns: take a file left by an
               # earlier start back to root, copy, chmod, then hand it over.
               if [ -f {{ $bootstrapConfigPath | quote }} ]; then
-                if [ "{{ $overwrite }}" = "true" ] || [ ! -f {{ printf "%s/config.yaml" $mountPath | quote }} ]; then
-                  if [ -e {{ printf "%s/config.yaml" $mountPath | quote }} ]; then chown 0:0 {{ printf "%s/config.yaml" $mountPath | quote }}; fi
-                  cp {{ $bootstrapConfigPath | quote }} {{ printf "%s/config.yaml" $mountPath | quote }}
-                  chmod 0600 {{ printf "%s/config.yaml" $mountPath | quote }}
-                  chown "${HERMES_UID}:${HERMES_GID}" {{ printf "%s/config.yaml" $mountPath | quote }}
+                # Hermes keeps state in config.yaml: the schema version it has
+                # migrated to and the plugins it enabled. Replacing the file on
+                # every start made it migrate from scratch each time, so it is
+                # replaced only when what Helm renders has changed since the last
+                # seed, or when Hermes never got to stamp it.
+                config={{ printf "%s/config.yaml" $mountPath | quote }}
+                seed_file={{ printf "%s/.helm-config-seed" $mountPath | quote }}
+                seed="{{ $seedSettings }}-$(sha256sum < {{ $bootstrapConfigPath | quote }} | cut -d ' ' -f 1)"
+                last_seed=""
+                if [ -f "$seed_file" ]; then last_seed="$(cat "$seed_file")"; fi
+                reseed=false
+                if [ ! -f "$config" ]; then
+                  reseed=true
+                elif [ "{{ $overwrite }}" = "true" ]; then
+                  if [ "{{ $resetOnRestart }}" = "true" ] || [ "$last_seed" != "$seed" ] || ! grep -Eq '^_config_version:[[:space:]]*[0-9]' "$config"; then
+                    reseed=true
+                  fi
+                fi
+                if [ "$reseed" = "true" ]; then
+                  if [ -e "$config" ]; then chown 0:0 "$config"; fi
+                  cp {{ $bootstrapConfigPath | quote }} "$config"
+                  chmod 0600 "$config"
+                  chown "${HERMES_UID}:${HERMES_GID}" "$config"
+                  rm -f "$seed_file"
+                  printf '%s\n' "$seed" > "$seed_file"
+                  chown "${HERMES_UID}:${HERMES_GID}" "$seed_file"
+                  echo "bootstrap: config.yaml written from Helm"
+                else
+                  echo "bootstrap: config.yaml kept"
                 fi
               fi
               if [ -f {{ $bootstrapSoulPath | quote }} ]; then
@@ -103,6 +136,28 @@ spec:
                   chown "${HERMES_UID}:${HERMES_GID}" {{ printf "%s/SOUL.md" $mountPath | quote }}
                 fi
               fi
+              # Hermes loads HERMES_HOME/.env over the pod environment, and the
+              # image writes a generated API_SERVER_KEY there whenever it starts
+              # without one. Drop that line once the pod has a key of its own, so
+              # the Secret is what callers authenticate with.
+              env_file={{ printf "%s/.env" $mountPath | quote }}
+              key_line='^[[:space:]]*(export[[:space:]]+)?API_SERVER_KEY[[:space:]]*='
+              if [ -n "${API_SERVER_KEY:-}" ] && [ -f "$env_file" ] && [ ! -L "$env_file" ] && grep -Eq "$key_line" "$env_file"; then
+                if [ "${#API_SERVER_KEY}" -lt 16 ]; then
+                  echo "bootstrap: WARNING: the pod's API_SERVER_KEY is shorter than the 16 characters Hermes requires; keeping the key in .env" >&2
+                else
+                  rm -f "$env_file.helm"
+                  status=0
+                  # grep exits 1 when no other line is left, 2 on an error.
+                  (umask 077; grep -Ev "$key_line" "$env_file" > "$env_file.helm") || status=$?
+                  if [ "$status" -le 1 ] && chown "${HERMES_UID}:${HERMES_GID}" "$env_file.helm" && mv -f "$env_file.helm" "$env_file"; then
+                    echo "bootstrap: removed API_SERVER_KEY from .env; the key from the pod environment is used"
+                  else
+                    rm -f "$env_file.helm"
+                    echo "bootstrap: WARNING: could not rewrite .env; its API_SERVER_KEY still overrides the pod's" >&2
+                  fi
+                fi
+              fi
           env:
             - name: HERMES_HOME
               value: {{ $mountPath | quote }}
@@ -110,6 +165,18 @@ spec:
               value: {{ (.Values.env | default dict).HERMES_UID | default "10000" | quote }}
             - name: HERMES_GID
               value: {{ (.Values.env | default dict).HERMES_GID | default "10000" | quote }}
+            {{- if $apiServerKeyEnv }}
+            {{- list $apiServerKeyEnv | toYaml | nindent 12 }}
+            {{- end }}
+          # The same sources as the agent, to know whether it has an
+          # API_SERVER_KEY.
+          envFrom:
+            - secretRef:
+                name: {{ include "hermes-agent.secretName" . }}
+                optional: {{ not (include "hermes-agent.secretManagedExternally" .) }}
+            {{- with .Values.extraEnvFrom }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           volumeMounts:
             - name: data
               mountPath: {{ $mountPath }}

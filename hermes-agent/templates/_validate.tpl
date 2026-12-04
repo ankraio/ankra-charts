@@ -144,7 +144,7 @@ provider whose key is missing, so both are caught here instead.
 {{- end -}}
 
 {{- if and .Values.camofox.enabled (not .Values.camofox.image.digest) (not $hardening.allowMutableImageTag) -}}
-{{- fail "camofox.image.digest is empty: the browser sidecar renders every page the agent visits, so a moved tag is a code-execution change. Pin the digest of the image built by .github/workflows/charts-camofox-image.yml (scripts/sync-image-digest.sh camofox-browser), or set hardening.allowMutableImageTag=true." -}}
+{{- fail "camofox.image.digest is empty: the browser sidecar renders every page the agent visits, so a moved tag is a code-execution change. Pin the digest of the image built by .github/workflows/charts-camofox-image.yml (IMAGE_PATH=camofox.image scripts/sync-image-digest.sh hermes-agent), or set hardening.allowMutableImageTag=true." -}}
 {{- end -}}
 
 {{- if and (include "hermes-agent.hasInlineSecrets" .) (not $hardening.allowInlineSecrets) -}}
@@ -196,13 +196,14 @@ actually drops to a non-root uid afterwards.
 {{- end -}}
 {{/*
 The image cannot de-privilege itself without CHOWN/DAC_OVERRIDE/SETGID/SETUID,
-so an empty add list is not achievable here. Guard the shape that matters
-instead: nothing beyond that bootstrap set.
+and its root supervisor cannot prepare the gateway's service directory without
+FOWNER or stop the agent it started without KILL, so an empty add list is not
+achievable here. Guard the shape that matters instead: nothing beyond that set.
 */}}
-{{- $bootstrapCapabilities := list "CHOWN" "DAC_OVERRIDE" "SETGID" "SETUID" -}}
+{{- $bootstrapCapabilities := list "CHOWN" "DAC_OVERRIDE" "FOWNER" "KILL" "SETGID" "SETUID" -}}
 {{- range $capability := ($capabilities.add | default list) -}}
 {{- if not (has $capability $bootstrapCapabilities) -}}
-{{- fail (printf "securityContext.capabilities.add may only contain the capabilities s6-overlay needs to drop privileges (%s); %s is not one of them (waive with hardening.allowPrivilegedRuntime=true)." (join ", " $bootstrapCapabilities) $capability) -}}
+{{- fail (printf "securityContext.capabilities.add may only contain the capabilities s6-overlay needs to run the agent as another user (%s); %s is not one of them (waive with hardening.allowPrivilegedRuntime=true)." (join ", " $bootstrapCapabilities) $capability) -}}
 {{- end -}}
 {{- end -}}
 {{- if .Values.camofox.enabled -}}

@@ -27,7 +27,7 @@ kubectl -n hermes create secret generic hermes-credentials \
   --from-literal=OPENROUTER_API_KEY="$OPENROUTER_API_KEY"
 
 helm install hermes oci://ghcr.io/ankraio/ankra-charts/hermes-agent \
-  --version 0.4.0 -n hermes \
+  --version 0.5.0 -n hermes \
   --set secrets.existingSecret=hermes-credentials
 ```
 
@@ -104,11 +104,15 @@ Two consequences:
 - The namespace needs PodSecurity **`baseline`**, not `restricted`.
 - The root filesystem still stays read-only. s6-overlay only needs a writable
   `/run`, which the chart mounts as an emptyDir with `S6_READ_ONLY_ROOT=1`.
-- Four capabilities are added back on top of `drop: [ALL]`: `CHOWN`,
-  `DAC_OVERRIDE`, `SETGID`, `SETUID`. s6-overlay needs them to chown its service
-  directories and setuid into the hermes user. Without them the agent is dead
-  but the pod still reports Ready, because s6 keeps PID 1 alive. Verified
-  minimal against the image; the guard rejects anything beyond these four.
+- Six capabilities are added back on top of `drop: [ALL]`, for the image's root
+  supervisor (s6-overlay); the agent process itself has none. `CHOWN`,
+  `DAC_OVERRIDE`, `SETGID` and `SETUID` hand over the volume and the service
+  directories and switch to the hermes user: without them the agent is dead but
+  the pod still reports Ready, because s6 keeps PID 1 alive. `FOWNER` lets it
+  prepare the gateway's service directory; without it a restarted pod can sit
+  without a gateway until the startup probe gives up. `KILL` lets it stop the
+  agent; without it every shutdown takes the whole termination grace period and
+  ends in `SIGKILL`. The guard rejects anything beyond these six.
 
 ### The network default, concretely
 
@@ -146,10 +150,17 @@ Two things to know:
 ## Configuration
 
 `config.values` is rendered to `HERMES_HOME/config.yaml` by an init container,
-`soul.text` to `SOUL.md`. `bootstrap.overwrite=true` (the default) makes Helm the
-source of truth on every restart; set it to `false` to seed once and let the
-agent own the file afterwards. `config.raw` takes a templated YAML string when
-the structured form is not enough.
+`soul.text` to `SOUL.md`. `config.raw` takes a templated YAML string when the
+structured form is not enough.
+
+With `bootstrap.overwrite=true` (the default) Helm owns both files. `SOUL.md` is
+written on every pod start. `config.yaml` is written whenever what Helm renders
+has changed since the last time, and kept otherwise, because Hermes stores its
+own state in it: the schema version it has migrated to and the plugins it
+enabled. An edit made inside the pod therefore lasts until the next change to
+the config in Helm. Set `bootstrap.resetOnRestart=true` to write `config.yaml`
+on every pod start as well, or `bootstrap.overwrite=false` to seed once and let
+the agent own both files afterwards.
 
 Two defaults differ from the Hermes sample configuration on purpose:
 
@@ -166,6 +177,28 @@ dependencies from the network at boot. The chart keeps that off, as earlier
 images did, by setting `HERMES_DISABLE_LAZY_INSTALLS=1`; set
 `lazyInstalls.enabled=true` to allow it (`camofox.enabled` allows it too,
 because Camofox support is now a catalog plugin).
+
+### Messaging platforms that are plugins
+
+Feishu/Lark, QQ Bot, DingTalk, Weixin and WeCom are no longer part of Hermes
+itself; their settings keep their names. Install the one you use into the data
+volume once, from a shell in the pod:
+
+```bash
+hermes plugins install feishu   # or qqbot, dingtalk, weixin, wecom
+hermes pm repair                # its Python dependencies
+hermes plugins enable feishu
+```
+
+and name it in the values, so that it stays enabled when Helm next writes
+`config.yaml`:
+
+```yaml
+config:
+  values:
+    plugins:
+      enabled: [feishu]
+```
 
 ### Several model endpoints: switchable, with failover
 
@@ -203,8 +236,8 @@ Models page lists each one with its `models`. `fallback_providers` is the
 ordered chain Hermes moves to, mid-conversation, when the main model answers
 429, 5xx, 401/403 or 404 - for the rest of that turn, then it retries the
 primary on the next message. Swapping which endpoint is primary is a one-word
-edit to `model.provider` (and a restart, since `bootstrap.overwrite=true`
-re-seeds `config.yaml`). A fallback entry can also spell out `provider: custom`
+edit to `model.provider`; the upgrade restarts the pod with the new
+`config.yaml`. A fallback entry can also spell out `provider: custom`
 with its own `base_url` and `key_env` instead of naming a provider.
 
 Credentials never go in values: `key_env` names a key of the Secret the pod
@@ -229,7 +262,7 @@ To keep the browser out of the agent's container, run it as a sidecar instead:
 
 ```bash
 helm upgrade hermes oci://ghcr.io/ankraio/ankra-charts/hermes-agent \
-  -n hermes --version 0.4.0 \
+  -n hermes --version 0.5.0 \
   --set secrets.existingSecret=hermes-credentials \
   --set browser.cdp.enabled=true
 ```
@@ -249,8 +282,8 @@ container is the boundary: non-root, no usable capabilities, read-only root,
 `RuntimeDefault` seccomp, and the NetworkPolicy. A renderer exploit lands as uid
 10000 in that container. The sidecar shares the pod's network namespace and its
 `/tmp` and `/dev/shm` volumes with the agent, so treat the browser as having the
-agent's network reach either way. The sidecar's image digest is refreshed with
-chart releases; nothing re-pins it automatically yet.
+agent's network reach either way. The sidecar's image digest is re-pinned by the
+daily upstream sync.
 
 For browsers the built-in toolset cannot drive, use MCP. **Camoufox** - a
 hardened Firefox whose fingerprint and input timing read as a person rather than
@@ -285,14 +318,17 @@ become a way into the cluster.
 
 ```bash
 helm upgrade hermes oci://ghcr.io/ankraio/ankra-charts/hermes-agent \
-  -n hermes --version 0.4.0 \
+  -n hermes --version 0.5.0 \
   --set secrets.existingSecret=hermes-credentials \
   --set apiServer.enabled=true \
   --set service.enabled=true
 ```
 
-`apiServer.enabled=true` requires an `API_SERVER_KEY` in the Secret - the
-OpenAI-compatible endpoint is unauthenticated without it. The Service, the
+`apiServer.enabled=true` requires an `API_SERVER_KEY` of at least 16 characters
+in the Secret. Hermes reads `/opt/data/.env` over the pod's environment, and the
+image writes a generated key there when it starts without one, so each pod start
+removes `API_SERVER_KEY` from that file once the Secret has it (not with
+`bootstrap.enabled=false`). The Service, the
 container port and the NetworkPolicy ingress rule are all derived from the
 enabled listeners, so there is nothing else to keep in step. Enabling it also
 installs `tcpSocket` liveness/readiness/startup probes; set `probes.*` to
@@ -326,8 +362,6 @@ boot-time installs (see [Configuration](#configuration)).
 ```yaml
 camofox:
   enabled: true
-  image:
-    digest: sha256:...   # required; see below
 ```
 
 That runs Camofox as a second container in the same pod and points the agent at
@@ -339,15 +373,14 @@ traces. Same pod also means loopback — no NetworkPolicy rule and no Service.
 Point the agent at a Camofox you run elsewhere with `camofox.url` instead; the
 sidecar is then unnecessary and `camofox.enabled` stays false.
 
-Three things worth knowing before you turn it on:
+Worth knowing before you turn it on:
 
-- **The image is ours, and not published yet.** Upstream publishes none, so
-  this repository builds `ghcr.io/ankraio/images/camofox-browser` from their
-  pinned tag — see [`images/camofox-browser/`](../images/camofox-browser). No
-  build has been published so far, so `camofox.image.digest` is empty and
-  enabling the sidecar is refused until a digest is pinned. The chart targets
-  upstream v1.19.0, the first release that builds for amd64 and arm64 and runs
-  as a non-root user.
+- **The image is ours.** Upstream publishes none, so this repository builds
+  `ghcr.io/ankraio/images/camofox-browser` from their pinned tag — see
+  [`images/camofox-browser/`](../images/camofox-browser). The chart pins v1.19.0
+  by digest.
+- **Leave `browser.cdp.enabled` off.** Hermes prefers a CDP endpoint, so with
+  both sidecars on it does not use Camofox.
 - **It must be digest-pinned.** This container renders every page the agent
   visits, so a moved tag is a code-execution change; rendering fails without a
   digest unless you set `hardening.allowMutableImageTag=true`.
@@ -355,8 +388,8 @@ Three things worth knowing before you turn it on:
   group 0, as v1.19.0 ships it), with no privilege escalation and every
   capability dropped; running it as root is refused under hardening. The root
   filesystem stays writable for now: Firefox writes profiles, cookies and traces
-  under `HOME=/home/camofox`, and a read-only root with an `emptyDir` there is
-  to be verified against the first published image.
+  under `HOME=/home/camofox`, and a read-only root with an `emptyDir` there has
+  not been verified.
 
 ## MCP servers
 
@@ -404,12 +437,12 @@ Every chart pushed to GHCR is signed with cosign (keyless, GitHub OIDC) and
 carries an SPDX SBOM attestation:
 
 ```bash
-cosign verify oci://ghcr.io/ankraio/ankra-charts/hermes-agent:0.4.0 \
+cosign verify oci://ghcr.io/ankraio/ankra-charts/hermes-agent:0.5.0 \
   --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
 cosign verify-attestation --type spdxjson \
-  oci://ghcr.io/ankraio/ankra-charts/hermes-agent:0.4.0 \
+  oci://ghcr.io/ankraio/ankra-charts/hermes-agent:0.5.0 \
   --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -418,10 +451,10 @@ The GitHub Pages repo publishes a cosign bundle next to each package, so HTTP
 consumers can verify too:
 
 ```bash
-curl -fsSLO https://ankraio.github.io/ankra-charts/hermes-agent-0.4.0.tgz
-curl -fsSLO https://ankraio.github.io/ankra-charts/hermes-agent-0.4.0.tgz.cosign.bundle
-cosign verify-blob hermes-agent-0.4.0.tgz \
-  --bundle hermes-agent-0.4.0.tgz.cosign.bundle \
+curl -fsSLO https://ankraio.github.io/ankra-charts/hermes-agent-0.5.0.tgz
+curl -fsSLO https://ankraio.github.io/ankra-charts/hermes-agent-0.5.0.tgz.cosign.bundle
+cosign verify-blob hermes-agent-0.5.0.tgz \
+  --bundle hermes-agent-0.5.0.tgz.cosign.bundle \
   --certificate-identity-regexp '^https://github\.com/ankraio/ankra-charts/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -438,7 +471,7 @@ Behaviour worth knowing about if you are moving across:
 
 | | Community chart | Here |
 |---|---|---|
-| Image | `nousresearch/hermes-agent:0.8.0` - **a tag that does not exist on Docker Hub**; the real tags were CalVer (`v2026.8.16`) and are semver with a leading `v` since v0.21 (`v0.23.5`) | Real tag, pinned by digest |
+| Image | `nousresearch/hermes-agent:0.8.0` - **a tag that does not exist on Docker Hub**; the real tags were CalVer (`v2026.8.16`) and are semver with a leading `v` since v0.21 (`v0.23.6`) | Real tag, pinned by digest |
 | API keys | ~60 enumerated keys in `values.yaml`, meant to be filled in | Refused inline; `existingSecret` or ExternalSecret |
 | Secret values | Passed through `tpl`, so a key containing `{{` is executed as a template | Written verbatim |
 | ExternalSecret API | `external-secrets.io/v1beta1`, removed in ESO 0.17 | `external-secrets.io/v1`, configurable |

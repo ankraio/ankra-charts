@@ -2,6 +2,51 @@
 
 All notable changes to the `hermes-agent` chart.
 
+## 0.5.0 - 2026-12-04
+
+### Upgrading
+
+- **The API server key may change.** If the Secret holds an `API_SERVER_KEY` of
+  at least 16 characters, that is now the key callers must use. An install whose
+  `/opt/data/.env` held a generated key answered only to that one until now, so
+  a client set up with the generated key needs the Secret's key instead.
+- **Edits made inside the pod survive a plain restart.** `config.yaml` is written
+  when what Helm renders has changed, not on every pod start. Set
+  `bootstrap.resetOnRestart=true` to keep the 0.4.0 behaviour. The upgrade itself
+  writes the file once.
+- **The pod needs two more capabilities**, `FOWNER` and `KILL`. The PodSecurity
+  `baseline` profile allows both, but an admission policy with a list of its own
+  has to allow them. If you set `securityContext.capabilities.add` yourself, add
+  them there.
+- **Feishu/Lark, QQ Bot, DingTalk, Weixin and WeCom** left Hermes itself and are
+  plugins to install once; see "Messaging platforms that are plugins" in the
+  README.
+- **The ByteRover and RetainDB memory providers** were removed upstream.
+
+### Changed
+
+- **Hermes v0.23.6** (from v0.23.5), pinned by its multi-arch index digest
+  (`sha256:0baca7f8...`).
+- **The Camofox sidecar works without setting a digest**: `camofox.image.digest`
+  pins the published v1.19.0 build (`sha256:6fa59412...`).
+- **The CDP sidecar is re-pinned by the daily upstream sync**, and moves to
+  Chromium 159.0.8154.59 (`sha256:61b560ce...`).
+
+### Fixed
+
+- **A generated `API_SERVER_KEY` no longer overrides the Secret's.** When the
+  image starts without a key it writes a generated one to `/opt/data/.env`, and
+  Hermes loads that file over the pod's environment, so a key added to the Secret
+  later never took effect. The init container now removes it from `.env` once the
+  pod has a key of its own.
+- **Config migrations run once.** Every pod start replaced `config.yaml`, schema
+  version included, so Hermes migrated it from scratch each time.
+- **A restarted pod gets its gateway back.** Without `CAP_FOWNER` the image could
+  not prepare the gateway's service directory, and a restarted pod could sit
+  without a gateway until the startup probe gave up after ten minutes.
+- **The agent stops when asked.** Without `CAP_KILL` the supervisor could not
+  signal it, so every shutdown took the full 120 seconds and ended in `SIGKILL`.
+
 ## 0.4.0 - 2026-11-30
 
 ### Changed

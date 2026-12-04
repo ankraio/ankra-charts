@@ -264,29 +264,55 @@ case "${target}" in
     ;;
 
   hermes-agent)
-    # Two things can change: a newer CalVer tag upstream (appVersion moves), or
-    # the pinned tag resolving to a new digest - the tag was moved under us,
-    # which is a supply-chain event, not a release, and the pull request says
-    # so. Either way the chart version gets a patch bump so the publish
-    # workflow has something new to push.
+    # Three things can change: a newer upstream release (appVersion moves), the
+    # pinned tag resolving to a new digest - the tag was moved under us, which is
+    # a supply-chain event, not a release, and the pull request says so - or the
+    # headless-shell sidecar, pinned to its `stable` channel, where a new digest
+    # is the ordinary Chromium update. Either way the chart version gets a patch
+    # bump so the publish workflow has something new to push.
     chart=hermes-agent
     before_tag="$(yq -r '.image.tag' "${chart}/values.yaml")"
     before_digest="$(yq -r '.image.digest' "${chart}/values.yaml")"
+    before_browser_digest="$(yq -r '.browser.cdp.image.digest' "${chart}/values.yaml")"
     before_chart_version="$(yq -r '.version' "${chart}/Chart.yaml")"
 
     section "resolving the newest ${chart} image"
     digest_exit_code=0
     run_sync digest_exit_code ./scripts/sync-image-digest.sh "${chart}" latest
+
+    section "re-resolving the headless-shell browser sidecar"
+    browser_exit_code=0
+    run_sync browser_exit_code env IMAGE_PATH=browser.cdp.image ./scripts/sync-image-digest.sh "${chart}"
+
     if ! has_changes "${chart}"; then
-      echo "Pinned ${before_tag} still resolves to ${before_digest}. Nothing to propose."
+      echo "Pinned ${before_tag} still resolves to ${before_digest}, and so does the browser sidecar. Nothing to propose."
       exit 0
     fi
 
     after_tag="$(yq -r '.image.tag' "${chart}/values.yaml")"
     after_digest="$(yq -r '.image.digest' "${chart}/values.yaml")"
-    kind=new-release
-    if [[ "${after_tag}" == "${before_tag}" ]]; then
+    after_browser_digest="$(yq -r '.browser.cdp.image.digest' "${chart}/values.yaml")"
+    if [[ "${after_tag}" != "${before_tag}" ]]; then
+      kind=new-release
+    elif [[ "${after_digest}" != "${before_digest}" ]]; then
       kind=tag-moved
+    else
+      kind=browser-refresh
+    fi
+    subject="pin ${after_tag}"
+    if [[ "${kind}" == browser-refresh ]]; then
+      subject="refresh the headless-shell sidecar"
+    fi
+
+    # Which Chromium `stable` is now, for the reader of the pull request: the
+    # version tag on the same digest. Best effort, nothing depends on it.
+    chromium=""
+    if [[ "${after_browser_digest}" != "${before_browser_digest}" ]]; then
+      chromium="$(curl -fsSL --retry 2 \
+        "https://hub.docker.com/v2/repositories/chromedp/headless-shell/tags?page_size=50&ordering=last_updated" \
+        | jq -r --arg digest "${after_browser_digest}" \
+          '[.results[] | select(.digest == $digest and (.name | test("^[0-9]+(\\.[0-9]+)+$"))) | .name][0] // empty' \
+        || true)"
     fi
 
     major="${before_chart_version%%.*}"
@@ -300,29 +326,44 @@ case "${target}" in
     section "helm lint, render and unit tests before proposing"
     helm lint --strict "${chart}"
     helm template ci "${chart}" --namespace hermes --set secrets.existingSecret=hermes-credentials > /dev/null
-    # The unit tests assert the pinned digest, so refresh them with the new one
-    # rather than letting the pull request land red.
+    # The unit tests assert the pinned digest and the air-gapped example mirrors
+    # it, so refresh both rather than letting the pull request land red or stale.
     grep -rl "${before_digest}" "${chart}/tests" \
       | xargs --no-run-if-empty sed -i "s|${before_tag}@${before_digest}|${after_tag}@${after_digest}|g"
+    sed -i "s|${before_tag//./\\.}|${after_tag}|g; s|${before_digest}|${after_digest}|g" \
+      "${chart}/values-examples/air-gapped.yaml"
     helm unittest "${chart}"
 
     {
-      if [[ "${kind}" == tag-moved ]]; then
-        echo "## The pinned tag moved"
-        echo
-        echo "\`${after_tag}\` now resolves to a different image."
-        echo "The tag did not change, the contents did. **Review what changed upstream"
-        echo "before merging** - this is the case digest pinning exists to catch."
-      else
-        echo "## New Hermes Agent release"
-        echo
-        echo "Upstream published \`${after_tag}\`."
-      fi
+      case "${kind}" in
+        tag-moved)
+          echo "## The pinned tag moved"
+          echo
+          echo "\`${after_tag}\` now resolves to a different image."
+          echo "The tag did not change, the contents did. **Review what changed upstream"
+          echo "before merging** - this is the case digest pinning exists to catch."
+          ;;
+        new-release)
+          echo "## New Hermes Agent release"
+          echo
+          echo "Upstream published \`${after_tag}\`."
+          ;;
+        browser-refresh)
+          echo "## New Chromium in the browser sidecar"
+          echo
+          echo "\`chromedp/headless-shell:stable\` moved; Hermes itself is unchanged."
+          ;;
+      esac
       echo
       echo "| | Before | After |"
       echo "|---|---|---|"
-      echo "| Image tag | \`${before_tag}\` | \`${after_tag}\` |"
-      echo "| Image digest | \`${before_digest}\` | \`${after_digest}\` |"
+      if [[ "${kind}" != browser-refresh ]]; then
+        echo "| Image tag | \`${before_tag}\` | \`${after_tag}\` |"
+        echo "| Image digest | \`${before_digest}\` | \`${after_digest}\` |"
+      fi
+      if [[ "${after_browser_digest}" != "${before_browser_digest}" ]]; then
+        echo "| Browser sidecar digest | \`${before_browser_digest}\` | \`${after_browser_digest}\`${chromium:+ (Chromium ${chromium})} |"
+      fi
       echo "| Chart version | \`${before_chart_version}\` | \`${after_chart_version}\` |"
       echo
       echo "Merging publishes \`hermes-agent-${after_chart_version}\` to GHCR and the Pages Helm repo."
@@ -333,11 +374,11 @@ case "${target}" in
     if [[ "${kind}" == tag-moved ]]; then
       labels="${labels},needs-review,security"
     fi
-    echo "sync-image-digest exit code: ${digest_exit_code}"
+    echo "sync-image-digest exit codes: image ${digest_exit_code}, browser sidecar ${browser_exit_code}"
     propose "chore/charts-hermes-sync" \
-      "chore(hermes-agent): pin ${after_tag} (${kind})" \
+      "chore(hermes-agent): ${subject} (${kind})" \
       "${labels}" \
-      "chore(hermes-agent): pin ${after_tag}" \
+      "chore(hermes-agent): ${subject}" \
       "${chart}"
     ;;
 

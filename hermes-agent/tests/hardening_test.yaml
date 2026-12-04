@@ -136,6 +136,8 @@ tests:
       securityContext.capabilities.add:
         - CHOWN
         - DAC_OVERRIDE
+        - FOWNER
+        - KILL
         - SETGID
         - SETUID
     asserts:
