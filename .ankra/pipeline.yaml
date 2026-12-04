@@ -443,7 +443,7 @@ stages:
     env:
       SOURCE_IMAGE_REFERENCE: "${{ needs['publish-checkov-image'].outputs.image_ref }}"
       SOURCE_IMAGE_DIGEST: "${{ needs['publish-checkov-image'].outputs.image_digest }}"
-      PUBLIC_IMAGE: "share.ankra.cloud/library/checkov:3.4.5-ankra.3"
+      PUBLIC_IMAGE: "share.ankra.cloud/library/checkov:3.4.5-ankra.4"
     run: |-
       bash ci/distribute-image.sh
 
