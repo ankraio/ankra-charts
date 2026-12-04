@@ -4,7 +4,7 @@ helm test: provision a PVC against the chart-installed default SC (or the
 explicitly configured tier), mount it in a busybox pod, write to it, then
 cleanup. Tests:
   - CSI provisioner can reach the UpCloud API
-  - the controller StatefulSet is processing CreateVolume requests
+  - the controller Deployment is processing CreateVolume requests
   - the node DaemonSet is mounting volumes on the kubelet
 */}}
 {{- $sc := .Values.tests.storageClass | default (default "upcloud-block-storage-maxiops" (.Values.storageClasses.maxiops).name) -}}

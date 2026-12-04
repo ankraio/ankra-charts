@@ -124,10 +124,10 @@ apply_crds() {
 }
 
 kubernetes_minor="$(cut -d. -f2 <<< "${kubernetes_version}")"
-# upcloud-csi 0.5.0 and digitalocean-csi 0.2.0 require Kubernetes 1.34+
-# (external-provisioner v6), so the upcloud and digitalocean charts run on the
-# 1.34-1.36 legs and every other chart on 1.27-1.31, the minors each chart was
-# gated on under GitHub Actions.
+# upcloud-csi and digitalocean-csi require Kubernetes 1.34+ (external-provisioner
+# v6; each Chart.yaml's kubeVersion), so the upcloud and digitalocean charts run
+# on the 1.34-1.36 legs and every other chart on 1.27-1.31, the minors each chart
+# was gated on under GitHub Actions.
 if (( kubernetes_minor >= 34 )); then
   section "upcloud-ccm and upcloud-csi"
   create_namespace ccm-ci

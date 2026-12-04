@@ -42,12 +42,13 @@ helm install upcloud-csi ./charts/upcloud-csi -n kube-system \
 | Resource | Source | Notes |
 |---|---|---|
 | `CSIDriver/storage.csi.upcloud.com` | upstream | `attachRequired=true`, `podInfoOnMount=true`, `fsGroupPolicy=File`. |
-| `StatefulSet/<release>-upcloud-csi-controller` | upstream | csi-provisioner + csi-attacher + csi-resizer + csi-snapshotter + csi-upcloud-plugin. Leader election on each sidecar. |
+| `Deployment/<release>-upcloud-csi-controller` | upstream | csi-provisioner + csi-attacher + csi-resizer + csi-snapshotter + csi-upcloud-plugin. Leader election on each sidecar. |
 | `Deployment/<release>-upcloud-csi-snapshot-controller` | upstream | External snapshot-controller. Two replicas + PDB by default. |
 | `DaemonSet/<release>-upcloud-csi-node` | upstream | csi-node-driver-registrar + csi-upcloud-plugin. Privileged plugin (required for mount syscalls). |
 | `StorageClass` × 3 | upstream + extended | `upcloud-block-storage-maxiops`, `…-standard`, `…-hdd`. Per-class enable flag, default-class annotation toggle, `allowedTopologies`, `mountOptions`, per-tier `reclaimPolicy` / `volumeBindingMode`. |
 | `VolumeSnapshotClass` × 1-2 | upstream + extended | Default `Delete` policy SC, optional `Retain` policy SC. |
 | RBAC | upstream | ServiceAccounts, ClusterRoles, ClusterRoleBindings, leader-election Role. |
+| `Job` (pre-upgrade hook) | chart | Stops the controller StatefulSet of charts up to 0.6.0 before the Deployment is created (`controller.migrateStatefulSet`). |
 | `Job` (post-install hook) | chart | Patches the chosen UpCloud SC as cluster default and clears K3s' `local-path` default. |
 | `CronJob` + scoped RBAC | chart | Opt-in periodic `VolumeSnapshot` creation with PVC/namespace label selectors and retention rotation (`snapshotCronJob.enabled`). |
 | `PodMonitor` / `PrometheusRule` / Grafana dashboard ConfigMap | chart | Opt-in observability (`metrics.*` / `dashboard.*`). |
@@ -308,7 +309,7 @@ node affinity and every volume lands in the controller's zone.
 
 | Alert | Severity | Trigger |
 |---|---|---|
-| `UpCloudCSIControllerDown` | critical | StatefulSet Ready < expected replicas, sustained 5m. |
+| `UpCloudCSIControllerDown` | critical | Deployment Ready < expected replicas, sustained 5m. |
 | `UpCloudCSINodeMissing` | warning | DaemonSet pod absent on one or more nodes for 10m. |
 | `UpCloudCSIPVCPending` | warning | PVC bound against an `upcloud-block-storage-*` SC stays Pending >15m. |
 | `UpCloudCSISnapshotControllerDown` | warning | Snapshot controller Deployment has 0 Available replicas for 10m. |
@@ -360,12 +361,14 @@ automatically and opens a PR.
 
 ### Upgrading the chart
 
-Read [`CHANGELOG.md`](CHANGELOG.md) first. 0.6.0 drops the provisioner's
-and snapshotter's Secret access and gives the snapshot-controller and
-webhook their own ServiceAccounts (see its "Upgrading" notes). 0.5.0 crossed majors on every
-kubernetes-csi sidecar, requires Kubernetes 1.34, and turns on topology-aware
-provisioning. A stack that overrides `images.<sidecar>.tag` keeps those tags
-until the overrides are removed.
+Read [`CHANGELOG.md`](CHANGELOG.md) first. 0.7.0 moves the controller from a
+StatefulSet to a Deployment; a pre-upgrade hook stops the old one first, so do
+not upgrade with `--no-hooks`. 0.6.0 drops the provisioner's and snapshotter's
+Secret access and gives the snapshot-controller and webhook their own
+ServiceAccounts. 0.5.0 crossed majors on every kubernetes-csi sidecar, requires
+Kubernetes 1.34, and turns on topology-aware provisioning. A stack that
+overrides `images.<sidecar>.tag` keeps those tags until the overrides are
+removed.
 
 ```bash
 helm upgrade upcloud-csi ./charts/upcloud-csi -n kube-system -f my-values.yaml
@@ -424,6 +427,8 @@ A full table of values lives in [`values.yaml`](values.yaml). Key knobs:
 | `snapshotCronJob.retentionCount` | `7` | Ready snapshots kept per PVC. |
 | `snapshotCronJob.storageClassNames` | `[]` | Classes snapshotted; empty = the chart's enabled classes. |
 | `controller.replicaCount` | `1` | Bump to 2+ for HA (leader election preserved). |
+| `controller.migrateStatefulSet` | `true` | Stop the controller StatefulSet of charts up to 0.6.0 before an upgrade creates the Deployment. |
+| `controller.updateStrategy` | `RollingUpdate`, `maxSurge: 0` | Deployment strategy. |
 | `controller.sidecarExtraArgs.{provisioner,attacher,resizer,snapshotter}` | `[]` | Extra args per kubernetes-csi sidecar, e.g. `--feature-gates=Topology=false` on the provisioner. |
 | `node.kubeletDir` | `/var/lib/kubelet` | Override for non-default kubelet roots. |
 | `snapshotController.enabled` | `true` | Bundle the external snapshot-controller. |

@@ -52,7 +52,7 @@ data:
           "title": "Controller replicas Ready",
           "type": "stat",
           "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
-          "targets": [{"expr": "kube_statefulset_status_replicas_ready{namespace=\"$namespace\", statefulset=~\".*upcloud-csi-controller\"}", "refId": "A"}],
+          "targets": [{"expr": "kube_deployment_status_replicas_ready{namespace=\"$namespace\", deployment=~\".*upcloud-csi-controller\"}", "refId": "A"}],
           "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4}
         },
         {
