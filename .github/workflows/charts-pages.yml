@@ -219,33 +219,6 @@ jobs:
         with:
           cosign-release: ${{ env.COSIGN_VERSION }}
 
-      # One-time: the packages published before Pages signing existed get a
-      # bundle over their existing bytes. Listed by sha256 so nothing else on
-      # gh-pages can be signed this way; remove this step once it has run.
-      - name: Sign the early packages
-        working-directory: gh-pages
-        env:
-          COSIGN_YES: "true"
-        run: |
-          set -euo pipefail
-          while read -r digest package; do
-            [[ -f "${package}.cosign.bundle" ]] && continue
-            sha256sum --check --strict - <<< "${digest}  ${package}"
-            cosign sign-blob "${package}" --bundle "${package}.cosign.bundle"
-            cosign verify-blob "${package}" \
-              --bundle "${package}.cosign.bundle" \
-              --certificate-identity "${SIGNING_IDENTITY}" \
-              --certificate-oidc-issuer "${OIDC_ISSUER}"
-          done << 'PACKAGES'
-          e3207a73338c21a2e83d303dbcb01b8013f8b0eb2829729ef8adc883dc6426cc psono-1.1.0.tgz
-          d766c6be83150502ca272fdb52a0e1cbdc9b50295e88979c4fe021c32acfd39b upcloud-ccm-0.3.0.tgz
-          2f1978f72a64deaf6528faf920eba24a65c6647813403cbfdef6eb61aef98653 upcloud-ccm-0.3.1.tgz
-          f0ec4c9fddbb9da0bcc468137b2799ed372117f585aeb3f14d58f54e6ae34891 upcloud-ccm-0.3.2.tgz
-          01f1df5cea8a21fb3494a9d75e109bfce35796887cf09a9434604a689f7b02ec upcloud-csi-0.3.0.tgz
-          55f3b2862adfc740d138ba0a6b24ec17c3200e154da82895885b925ed62d6b1c upcloud-csi-0.3.1.tgz
-          0311e72b1ec233778d4fb90dda8afdadbab4a410f850a8cf48d4c6e38ee6ddba upcloud-csi-0.3.2.tgz
-          0776921228c9d2c35a5598bd426d57e571f0fc5ed63165622eacdf3c016c06e0 digitalocean-ccm-0.1.0.tgz
-          PACKAGES
 
       - name: Sign the new packages
         if: steps.plan.outputs.has_new == 'true'
