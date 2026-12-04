@@ -33,7 +33,7 @@ Source of truth: [github.com/ankraio/ankra-cloud-csi](https://github.com/ankraio
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-cosi oci://share.ankra.cloud/charts/ankra-cloud-cosi --version 0.2.0 -n kube-system \
+helm install ankra-cloud-cosi oci://share.ankra.cloud/charts/ankra-cloud-cosi --version 0.2.1 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api --set bucketClass.zone=<zone>
 ```
 
