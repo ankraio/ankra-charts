@@ -10,6 +10,22 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
+### Fixed
+
+- The `artifacthub.io/images` annotation lists the `objectstorage-sidecar` image
+  the chart installs with its digest
+  (`v0.2.2@sha256:c7166a73a303c43c8c1dca3e81aacf2fa85e98b46bcab0b64249cde19fa67979`),
+  not the bare tag. What the chart renders is unchanged.
+
+Made in this repository only: the source chart in `ankraio/ankra-cloud-csi`
+carries the same fix in its next release (ankraio/ankra-cloud-csi#21).
+
+### Upgrading
+
+- Nothing to do: no rendered resource changes.
+
 ## [0.2.0] - 2026-11-30
 
 ### Security
