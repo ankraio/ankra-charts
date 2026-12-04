@@ -17,6 +17,11 @@ name: charts-pages
 # and is left alone: bump version: in its Chart.yaml to release the change.
 # A run with nothing new to publish commits nothing.
 #
+# The schedule is the safety net for a merge whose push event GitHub dropped
+# (f9c05dc, 2026-11-30), and for a GitHub Pages build dropped the same way: a
+# run with nothing new checks that the site serves the whole index, and asks for
+# a build when it does not.
+#
 # Each new package is signed with keyless cosign. The certificate identity is
 # this workflow on main:
 #   https://github.com/ankraio/ankra-charts/.github/workflows/charts-pages.yml@refs/heads/main
@@ -38,6 +43,8 @@ on:
       - "scripts/artifacthub-sync-repo.sh"
       - ".github/artifacthub-repo.yml"
       - ".github/workflows/charts-pages.yml"
+  schedule:
+    - cron: "41 */6 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -53,7 +60,8 @@ env:
   ARTIFACTHUB_REPO_NAME: ankra-charts
   ARTIFACTHUB_REPO_DISPLAY_NAME: Ankra Charts
   HELM_VERSION: v3.22.1
-  COSIGN_VERSION: v2.6.5
+  # Stays on cosign v2, like charts-publish.yml, so every bundle has one format.
+  COSIGN_VERSION: v2.6.6
   # The exact certificate identity every Pages package is signed with. A
   # dispatch from any other ref is refused below, so nothing signed by a
   # branch build can ever verify against this.
@@ -70,6 +78,8 @@ jobs:
     permissions:
       # Push the gh-pages branch.
       contents: write
+      # Ask for a Pages build when the site is behind gh-pages.
+      pages: write
       # Keyless cosign signing of the published packages needs a workload
       # identity token, so HTTP repo consumers can verify a .tgz the same way
       # OCI users can.
@@ -178,7 +188,7 @@ jobs:
                 echo "::warning title=${name} ${version} changed without a version bump::${chart}/ no longer matches the published ${name}-${version}.tgz. Published versions are immutable, so the change is NOT published. Bump version: in ${chart}/Chart.yaml to release it."
               fi
               if [[ ! -f "${published}.cosign.bundle" ]]; then
-                echo "::notice::${name}-${version}.tgz was published before Pages signing and has no cosign bundle; it is not re-signed"
+                echo "::warning::${name}-${version}.tgz has no cosign bundle"
               fi
               skipped+=("${name}-${version}")
               continue
@@ -205,12 +215,37 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Install cosign
-        if: steps.plan.outputs.has_new == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          # Kept on cosign v2 so the bundle format matches every bundle
-          # already published; moving to cosign v3 is a separate change.
           cosign-release: ${{ env.COSIGN_VERSION }}
+
+      # One-time: the packages published before Pages signing existed get a
+      # bundle over their existing bytes. Listed by sha256 so nothing else on
+      # gh-pages can be signed this way; remove this step once it has run.
+      - name: Sign the early packages
+        working-directory: gh-pages
+        env:
+          COSIGN_YES: "true"
+        run: |
+          set -euo pipefail
+          while read -r digest package; do
+            [[ -f "${package}.cosign.bundle" ]] && continue
+            sha256sum --check --strict - <<< "${digest}  ${package}"
+            cosign sign-blob "${package}" --bundle "${package}.cosign.bundle"
+            cosign verify-blob "${package}" \
+              --bundle "${package}.cosign.bundle" \
+              --certificate-identity "${SIGNING_IDENTITY}" \
+              --certificate-oidc-issuer "${OIDC_ISSUER}"
+          done << 'PACKAGES'
+          e3207a73338c21a2e83d303dbcb01b8013f8b0eb2829729ef8adc883dc6426cc psono-1.1.0.tgz
+          d766c6be83150502ca272fdb52a0e1cbdc9b50295e88979c4fe021c32acfd39b upcloud-ccm-0.3.0.tgz
+          2f1978f72a64deaf6528faf920eba24a65c6647813403cbfdef6eb61aef98653 upcloud-ccm-0.3.1.tgz
+          f0ec4c9fddbb9da0bcc468137b2799ed372117f585aeb3f14d58f54e6ae34891 upcloud-ccm-0.3.2.tgz
+          01f1df5cea8a21fb3494a9d75e109bfce35796887cf09a9434604a689f7b02ec upcloud-csi-0.3.0.tgz
+          55f3b2862adfc740d138ba0a6b24ec17c3200e154da82895885b925ed62d6b1c upcloud-csi-0.3.1.tgz
+          0311e72b1ec233778d4fb90dda8afdadbab4a410f850a8cf48d4c6e38ee6ddba upcloud-csi-0.3.2.tgz
+          0776921228c9d2c35a5598bd426d57e571f0fc5ed63165622eacdf3c016c06e0 digitalocean-ccm-0.1.0.tgz
+          PACKAGES
 
       - name: Sign the new packages
         if: steps.plan.outputs.has_new == 'true'
@@ -305,6 +340,24 @@ jobs:
           git add -A
           git commit -m "chore(charts): publish to Pages Helm repo [skip ci]"
           git push origin gh-pages
+
+      - name: Check that the site serves the whole index
+        if: steps.plan.outputs.has_new == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          versions='.entries[][] | .name + "-" + .version'
+          curl -fsSL --retry 5 --retry-all-errors "${PAGES_URL}/index.yaml" -o served-index.yaml
+          unserved="$(comm -23 \
+            <(yq "${versions}" gh-pages/index.yaml | sort) \
+            <(yq "${versions}" served-index.yaml | sort))"
+          if [[ -z "${unserved}" ]]; then
+            echo "The site serves every version in the index."
+            exit 0
+          fi
+          echo "::warning::the site does not serve: ${unserved//$'\n'/, }. Asking GitHub Pages for a build."
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds"
 
       - name: Claim ArtifactHub repository ownership
         env:
