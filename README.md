@@ -191,10 +191,12 @@ made by any other workflow, on any branch, in this repository.
 | GHCR (`oci://ghcr.io/ankraio/ankra-charts/<chart>`) | `https://github.com/ankraio/ankra-charts/.github/workflows/charts-publish.yml@refs/heads/main` |
 | GitHub Pages (`helm repo add ankra https://ankraio.github.io/ankra-charts`) | `https://github.com/ankraio/ankra-charts/.github/workflows/charts-pages.yml@refs/heads/main` |
 
-The issuer is always `https://token.actions.githubusercontent.com`.
+The issuer is always `https://token.actions.githubusercontent.com`. The commands
+below work with cosign v2 and v3.
 
-Charts pushed to GHCR also carry an SPDX SBOM attestation. cosign takes the
-registry reference without the `oci://` prefix Helm uses:
+Charts pushed to GHCR also carry an SPDX SBOM attestation (versions pushed
+before 2026-08-17 have neither signature nor attestation there). cosign takes
+the registry reference without the `oci://` prefix Helm uses:
 
 ```bash
 cosign verify ghcr.io/ankraio/ankra-charts/<chart>:<version> \
@@ -210,8 +212,7 @@ cosign verify-attestation --type spdxjson \
 The GitHub Pages repo publishes a cosign bundle beside every package, so
 `helm repo add` consumers can verify the same way. A published version is never
 re-packaged or re-signed, so a package and its bundle stay byte-identical for
-as long as they are listed. (A few early versions predate Pages signing and
-have no bundle.)
+as long as they are listed.
 
 ```bash
 curl -fsSLO https://ankraio.github.io/ankra-charts/<chart>-<version>.tgz
@@ -264,7 +265,7 @@ CI runs on [Ankra Pipelines](https://docs.ankra.io) from [`.ankra/pipeline.yaml`
 | Stage | Trigger | What it does |
 |---|---|---|
 | `tools` | every run | Installs the pinned toolchain (helm, helm-unittest, kubeconform, yq, jq, shellcheck, gitleaks, trivy, crane, and the envtest kube-apiserver/etcd builds) into the workspace, each checked against its sha256/sha512 ([`ci/tools.sh`](ci/tools.sh)). |
-| `shellcheck` | PR / push to `main` touching `scripts/`, `ci/`, `Makefile` | `shellcheck scripts/*.sh ci/*.sh`. |
+| `shellcheck` | PR / push to `main` touching `scripts/`, `ci/`, `Makefile` | `shellcheck scripts/*.sh ci/*.sh`, then the tests of the CI scripts (`ci/*-test.sh`). |
 | `secret-scan` | every PR / push to `main` (weekly as `secret-scan-weekly`) | Full-history [`gitleaks`](https://github.com/gitleaks/gitleaks) scan. Config: [`.gitleaks.toml`](.gitleaks.toml); false positives: [`.gitleaksignore`](.gitleaksignore). |
 | `charts` | every PR / push to `main` | `make test` (lint, template, unittest) over every chart, including those with no gate of their own. |
 | `gate-<chart>` | PR / push touching that chart, `scripts/`, `ci/` or `Makefile` | [`ci/chart-gate.sh`](ci/chart-gate.sh): `helm lint`, `helm template` of every overlay, `kubeconform`, `helm-unittest`; for hermes-agent, isms-builder and claude-code-openai-wrapper also the guardrails that weak configurations are refused, `trivy config` (fails on HIGH/CRITICAL) and the check that the pinned image digest still resolves; for gateway-api-crds the upstream-match and CRD-annotation checks; for kamaji the upstream-match check (`scripts/sync-kamaji.sh` at the appVersion tag gives no diff), the pinned image on every Deployment, no `kamaji-etcd` dependency, no default datastore and telemetry off. |
@@ -283,8 +284,8 @@ Publishing stays on GitHub Actions because it signs with keyless cosign tied to 
 | [`charts-smoke.yml`](.github/workflows/charts-smoke.yml) | PR / push to `main` under `hermes-agent/**`, `isms-builder/**`, `claude-code-openai-wrapper/**`, `cloudflare-operator/**` | A **real** `helm install --wait` on kind of each changed chart: hermes-agent (process must not run as root), isms-builder and claude-code-openai-wrapper under the PodSecurity `restricted` profile with their API probed through the Service, and `ct install` of cloudflare-operator with cert-manager across K8s 1.27 / 1.29 / 1.31. |
 | [`charts-claude-wrapper-image.yml`](.github/workflows/charts-claude-wrapper-image.yml) | Push to `main` under `images/claude-code-openai-wrapper/**` + `workflow_dispatch` | Builds `ghcr.io/ankraio/images/claude-code-openai-wrapper` (amd64 + arm64) from the upstream commit pinned in the Dockerfile and cosign-signs it. The chart keeps pulling its pinned digest until `sync-image-digest.sh` re-pins it in a reviewed chart release. |
 | [`charts-trivy-image.yml`](.github/workflows/charts-trivy-image.yml) | PR / push to `main` under `images/trivy/**` + `workflow_dispatch` | Builds `ghcr.io/ankraio/images/trivy:<upstream>-ankra.N` (amd64 + arm64): the digest-pinned upstream `aquasec/trivy` image with `brotli-libs` raised to the Alpine release that fixes the known-exploited CVE-2026-111497, until an upstream Trivy release carries it. A PR builds it and has it scan itself (fails on a fixable CRITICAL OS package); a push to `main` publishes and cosign-signs it, refusing to overwrite an existing tag. The Ankra security-baseline profile pins it by digest. |
-| [`charts-publish.yml`](.github/workflows/charts-publish.yml) | Push to `main` (chart paths) + `workflow_dispatch` | `helm package` + `helm push` each chart to `oci://ghcr.io/ankraio/ankra-charts/<chart>:<version>`, then sign it with cosign (keyless) and attach an SPDX SBOM attestation. |
-| [`charts-pages.yml`](.github/workflows/charts-pages.yml) | Push to `main` (chart paths) + `workflow_dispatch` | Package, sign and add to `index.yaml` on the `gh-pages` branch only the chart versions not published there yet (the `helm repo add` HTTP repo; auto-tracked by ArtifactHub). A released `.tgz`, its cosign bundle and its index entry are never rewritten; the job fails if an existing entry's digest would change, and warns when a chart's source changed without a version bump. |
+| [`charts-publish.yml`](.github/workflows/charts-publish.yml) | Push to `main` (chart paths), every 6 hours + `workflow_dispatch` | Publishes every `Chart.yaml` version GHCR does not have yet ([`scripts/unpublished-charts.sh`](scripts/unpublished-charts.sh)) to `oci://ghcr.io/ankraio/ankra-charts/<chart>:<version>`, signs it with cosign (keyless) and attaches an SPDX SBOM attestation, then checks that the current version of every chart is published, signed and attested. A published version is never pushed again. The schedule picks up a release whose push event GitHub dropped. |
+| [`charts-pages.yml`](.github/workflows/charts-pages.yml) | Push to `main` (chart paths), every 6 hours + `workflow_dispatch` | Package, sign and add to `index.yaml` on the `gh-pages` branch only the chart versions not published there yet (the `helm repo add` HTTP repo; auto-tracked by ArtifactHub). A released `.tgz`, its cosign bundle and its index entry are never rewritten; the job fails if an existing entry's digest would change, and warns when a chart's source changed without a version bump. With nothing new to publish, it checks that the site serves the whole index and asks for a GitHub Pages build when it does not. |
 
 ## Publishing to Artifact Hub
 
