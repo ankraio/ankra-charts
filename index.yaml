@@ -2095,6 +2095,73 @@ entries:
   - annotations:
       artifacthub.io/category: ai-machine-learning
       artifacthub.io/changes: |
+        - kind: security
+          description: "API_SERVER_KEY from the Secret is the key callers use: a generated key left in /opt/data/.env by an earlier start no longer overrides it."
+        - kind: fixed
+          description: "config.yaml is written when the Helm content changes instead of on every pod start, so Hermes no longer repeats its config migrations; bootstrap.resetOnRestart=true restores the old behaviour."
+        - kind: fixed
+          description: "The root supervisor gets CAP_FOWNER and CAP_KILL: a restarted pod could sit without a gateway until the startup probe gave up, and every shutdown ended in SIGKILL."
+        - kind: changed
+          description: "Hermes v0.23.6. Feishu/Lark, QQ Bot, DingTalk, Weixin and WeCom are plugins now; the ByteRover and RetainDB memory providers are gone."
+        - kind: changed
+          description: "The Camofox sidecar image is pinned by digest (v1.19.0), and the CDP sidecar moves to Chromium 159.0.8154.59 and is re-pinned by the daily sync."
+      artifacthub.io/containsSecurityUpdates: "true"
+      artifacthub.io/images: |
+        - name: hermes-agent
+          image: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: Source
+          url: https://github.com/ankraio/ankra-charts/tree/main/hermes-agent
+        - name: Helm repo (helm repo add)
+          url: https://ankraio.github.io/ankra-charts
+        - name: Chart (OCI)
+          url: oci://ghcr.io/ankraio/ankra-charts/hermes-agent
+        - name: Upstream project
+          url: https://github.com/NousResearch/hermes-agent
+      artifacthub.io/maintainers: |
+        - name: Ankra AB
+          email: admin@ankra.io
+      artifacthub.io/operator: "false"
+      artifacthub.io/prerelease: "false"
+      artifacthub.io/signKey: |
+        fingerprint: keyless
+        url: https://github.com/ankraio/ankra-charts#verifying-a-published-chart
+      category: AI
+      licenses: Apache-2.0
+    apiVersion: v2
+    appVersion: v0.23.6
+    created: "2026-12-04T19:40:33.331654156Z"
+    description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root,
+      egress-restricted by default, with managed-secret and supply-chain guardrails.
+    digest: 5c111e719429d8a6bd0caed9558b415d0915e0bd97d47c564fe4f9ea9de4c8a6
+    home: https://github.com/ankraio/ankra-charts/tree/main/hermes-agent
+    icon: https://ankra.io/images/apple-touch-icon.png
+    keywords:
+    - hermes
+    - ai
+    - agent
+    - llm
+    - gateway
+    - acp
+    - mcp
+    - hardened
+    kubeVersion: '>=1.27.0-0'
+    maintainers:
+    - email: admin@ankra.io
+      name: Ankra AB
+      url: https://ankra.io
+    name: hermes-agent
+    sources:
+    - https://github.com/ankraio/ankra-charts/tree/main/hermes-agent
+    - https://github.com/NousResearch/hermes-agent
+    type: application
+    urls:
+    - https://ankraio.github.io/ankra-charts/hermes-agent-0.5.0.tgz
+    version: 0.5.0
+  - annotations:
+      artifacthub.io/category: ai-machine-learning
+      artifacthub.io/changes: |
         - kind: changed
           description: "Hermes v0.23.5 (from v2026.8.27), pinned by multi-arch index digest. The bundled Chromium gets --no-sandbox via config.values.browser.chromium_args, boot-time plugin installs stay off (HERMES_DISABLE_LAZY_INSTALLS=1 unless lazyInstalls.enabled or camofox.enabled), the CDP sidecar is wired with BROWSER_CDP_URL, and the removed security.tirith_* keys are gone."
         - kind: fixed
@@ -4332,4 +4399,4 @@ entries:
     urls:
     - https://ankraio.github.io/ankra-charts/upcloud-csi-0.3.0.tgz
     version: 0.3.0
-generated: "2026-12-04T19:35:16.116883719Z"
+generated: "2026-12-04T19:40:33.329861883Z"
