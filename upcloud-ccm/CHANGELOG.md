@@ -6,6 +6,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-04
+
+### Security
+
+- **Default image `v1.2.3-ankra.7`**, pinned by digest: the same source and
+  patches as `v1.2.3-ankra.6`, rebuilt with Go 1.26.11 (GO-2026-6859) on
+  Alpine 3.24.4. Values that set `images.ccm.*` keep what they set.
+
 ## [0.5.0] - 2026-11-30
 
 ### Upgrading

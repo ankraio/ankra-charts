@@ -16,7 +16,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/ankraio/images/upcloud-cloud-controller-manager@sha256:f2cc871ea170395f9f1c73b7c66d004df08ab2e6f7c4246591211fad82401d8d
+          value: ghcr.io/ankraio/images/upcloud-cloud-controller-manager@sha256:e637c76498afa341805ec8fb19a564a00d3c5e76ca034646228f70567f2af7ce
 
   - it: pulls the patched build by tag when the digest is cleared
     template: templates/deployment.yaml
@@ -25,7 +25,7 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: ghcr.io/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.6
+          value: ghcr.io/ankraio/images/upcloud-cloud-controller-manager:v1.2.3-ankra.7
 
   - it: keeps the stock upstream image selectable
     template: templates/deployment.yaml

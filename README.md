@@ -30,7 +30,7 @@ helm repo update
 helm search repo ankra
 
 # UpCloud CCM
-helm install upcloud-ccm ankra/upcloud-ccm --version 0.5.0 -n kube-system \
+helm install upcloud-ccm ankra/upcloud-ccm --version 0.5.1 -n kube-system \
   --set ccmConfig.clusterID="$(uuidgen)" \
   --set credentials.username="$UPCLOUD_USERNAME" \
   --set credentials.password="$UPCLOUD_PASSWORD"
