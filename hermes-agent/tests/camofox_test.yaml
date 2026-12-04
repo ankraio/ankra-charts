@@ -96,14 +96,16 @@ tests:
     template: templates/validate.yaml
     set:
       camofox.enabled: true
+      camofox.image.digest: ""
     asserts:
       - failedTemplate:
-          errorMessage: "camofox.image.digest is empty: the browser sidecar renders every page the agent visits, so a moved tag is a code-execution change. Pin the digest of the image built by .github/workflows/charts-camofox-image.yml (scripts/sync-image-digest.sh camofox-browser), or set hardening.allowMutableImageTag=true."
+          errorMessage: "camofox.image.digest is empty: the browser sidecar renders every page the agent visits, so a moved tag is a code-execution change. Pin the digest of the image built by .github/workflows/charts-camofox-image.yml (IMAGE_PATH=camofox.image scripts/sync-image-digest.sh hermes-agent), or set hardening.allowMutableImageTag=true."
 
   - it: allows an unpinned browser image behind the named waiver
     template: templates/deployment.yaml
     set:
       camofox.enabled: true
+      camofox.image.digest: ""
       hardening.allowMutableImageTag: true
     asserts:
       - equal:

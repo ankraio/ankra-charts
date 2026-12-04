@@ -13,6 +13,14 @@
 #   scripts/sync-image-digest.sh hermes-agent v2026.8.16
 #   scripts/sync-image-digest.sh hermes-agent check    # report only, never write
 #
+#   # A sidecar's image instead of the chart's own: the values path that holds it.
+#   IMAGE_PATH=browser.cdp.image scripts/sync-image-digest.sh hermes-agent
+#   IMAGE_PATH=camofox.image scripts/sync-image-digest.sh hermes-agent v1.20.0
+#
+# With IMAGE_PATH set, only that block of values.yaml changes (appVersion and the
+# artifacthub.io/images annotation describe the chart's own image), and the
+# pinned tag may be a channel (`stable`): re-resolving it is how it moves.
+#
 # Exit codes:
 #   0  no change, or the digest was refreshed for the same tag
 #   1  error
@@ -28,14 +36,15 @@
 # every v2026.* above v0.23.5, so the bot could never offer a newer hermes. So:
 #   1. When the upstream GitHub repository is known (UPSTREAM_REPOSITORY, else
 #      the first github.com entry in Chart.yaml `sources:` that is not this
-#      repository) and its releases/latest tag is in the registry, that tag -
+#      repository; a sidecar has only UPSTREAM_REPOSITORY) and its releases/latest tag is in the registry, that tag -
 #      or its highest -ankra.N rebuild when the registry has one.
 #   2. Otherwise only tags in the same scheme as that release count - CalVer
 #      (a major of 2000 or more) or not - and the highest of those wins.
 #   3. With no release to go by and both schemes in the registry, refuse to
 #      guess: pass a tag explicitly.
 # Any tag, picked or passed in, must match VERSION_TAG_PATTERN before it is
-# written anywhere (it reaches sed in ci/sync.sh).
+# written anywhere (it reaches sed in ci/sync.sh). The one exception is a
+# sidecar's channel tag, which is re-resolved but never changed.
 #
 # GITHUB_TOKEN, when set, authenticates the GitHub API call (rate limit).
 
@@ -65,6 +74,17 @@ done
 # this repository publish (v2.3.0-ankra.1: upstream v2.3.0, Ankra rebuild 1).
 VERSION_TAG_PATTERN='^v?[0-9]+(\.[0-9]+)+(-ankra\.[0-9]+)?$'
 
+# Where values.yaml holds the image: `image`, or a sidecar's path.
+IMAGE_PATH="${IMAGE_PATH:-image}"
+if ! [[ "${IMAGE_PATH}" =~ ^[A-Za-z]+(\.[A-Za-z]+)*$ ]]; then
+  echo "IMAGE_PATH '${IMAGE_PATH}' is not a dotted values path" >&2
+  exit 1
+fi
+LABEL="${CHART}"
+if [[ "${IMAGE_PATH}" != image ]]; then
+  LABEL="${CHART} ${IMAGE_PATH}"
+fi
+
 for required_tool in curl jq yq; do
   if ! command -v "${required_tool}" >/dev/null 2>&1; then
     echo "missing required tool: ${required_tool}" >&2
@@ -72,13 +92,13 @@ for required_tool in curl jq yq; do
   fi
 done
 
-REGISTRY="$(yq -r '.image.registry // "docker.io"' "${VALUES_FILE}")"
-REPOSITORY="$(yq -r '.image.repository' "${VALUES_FILE}")"
-CURRENT_TAG="$(yq -r '.image.tag // ""' "${VALUES_FILE}")"
-CURRENT_DIGEST="$(yq -r '.image.digest // ""' "${VALUES_FILE}")"
+REGISTRY="$(yq -r ".${IMAGE_PATH}.registry // \"docker.io\"" "${VALUES_FILE}")"
+REPOSITORY="$(yq -r ".${IMAGE_PATH}.repository" "${VALUES_FILE}")"
+CURRENT_TAG="$(yq -r ".${IMAGE_PATH}.tag // \"\"" "${VALUES_FILE}")"
+CURRENT_DIGEST="$(yq -r ".${IMAGE_PATH}.digest // \"\"" "${VALUES_FILE}")"
 
 if [[ -z "${REPOSITORY}" || "${REPOSITORY}" == "null" ]]; then
-  echo "${CHART}: values.yaml has no image.repository" >&2
+  echo "${CHART}: values.yaml has no ${IMAGE_PATH}.repository" >&2
   exit 1
 fi
 
@@ -133,6 +153,8 @@ upstream_repository() {
     printf '%s\n' "${UPSTREAM_REPOSITORY}"
     return 0
   fi
+  # Chart.yaml sources name the upstream of the chart's own image only.
+  [[ "${IMAGE_PATH}" == image ]] || return 0
   yq -r '.sources[]?' "${CHART_FILE}" \
     | sed -n -E 's#^https://github\.com/([^/]+/[^/]+)/?$#\1#p' \
     | sed -E 's#\.git$##' \
@@ -151,6 +173,11 @@ latest_release_tag() {
     curl -fsSL --retry 3 --retry-delay 2 "${headers[@]}" \
       "https://api.github.com/repos/${repository}/releases/latest" | jq -r '.tag_name // empty'
   fi
+}
+
+# A sidecar pinned to a moving channel (stable) rather than to a version.
+is_channel_tag() {
+  [[ "${IMAGE_PATH}" != image && -n "$1" && "$1" =~ ^[a-z]+$ ]]
 }
 
 # CalVer: a major of 2000 or more (v2026.9.24).
@@ -212,9 +239,12 @@ newest_tag() {
 
 case "${TARGET}" in
   check)
-    latest="$(newest_tag || true)"
+    latest=""
+    if ! is_channel_tag "${CURRENT_TAG}"; then
+      latest="$(newest_tag || true)"
+    fi
     resolved="$(resolve_digest "${CURRENT_TAG}" || true)"
-    printf 'chart:      %s\n' "${CHART}"
+    printf 'chart:      %s\n' "${LABEL}"
     printf 'image:      %s/%s\n' "${REGISTRY}" "${REPOSITORY}"
     printf 'pinned tag: %s\n' "${CURRENT_TAG}"
     printf 'pinned sha: %s\n' "${CURRENT_DIGEST:-<none>}"
@@ -245,14 +275,16 @@ case "${TARGET}" in
 esac
 
 if [[ -z "${TARGET_TAG}" ]]; then
-  echo "${CHART}: no tag to resolve; pass one explicitly" >&2
+  echo "${LABEL}: no tag to resolve; pass one explicitly" >&2
   exit 1
 fi
 
 # Whatever its source, the tag is written into values.yaml, Chart.yaml and
 # (ci/sync.sh) a sed expression: version-shaped only.
-if ! [[ "${TARGET_TAG}" =~ ${VERSION_TAG_PATTERN} ]]; then
-  echo "${CHART}: '${TARGET_TAG}' is not a version tag (${VERSION_TAG_PATTERN})" >&2
+# A channel tag is only ever the one already pinned, so it is never a new value.
+if ! [[ "${TARGET_TAG}" =~ ${VERSION_TAG_PATTERN} ]] \
+  && ! { [[ "${TARGET_TAG}" == "${CURRENT_TAG}" ]] && is_channel_tag "${TARGET_TAG}"; }; then
+  echo "${LABEL}: '${TARGET_TAG}' is not a version tag (${VERSION_TAG_PATTERN})" >&2
   exit 1
 fi
 
@@ -263,58 +295,94 @@ if [[ -z "${TARGET_DIGEST}" ]]; then
 fi
 
 if [[ "${TARGET_TAG}" == "${CURRENT_TAG}" && "${TARGET_DIGEST}" == "${CURRENT_DIGEST}" ]]; then
-  echo "${CHART}: already pinned to ${TARGET_TAG} (${TARGET_DIGEST})"
+  echo "${LABEL}: already pinned to ${TARGET_TAG} (${TARGET_DIGEST})"
   exit 0
 fi
 
 # Rewrite the specific lines rather than round-tripping the YAML: yq would drop
 # every blank line and comment layout in these hand-maintained files.
-IMAGE_REFERENCE="${REGISTRY}/$(yq -r '.image.repository' "${VALUES_FILE}"):${TARGET_TAG}@${TARGET_DIGEST}"
-python3 - "${VALUES_FILE}" "${CHART_FILE}" "${TARGET_TAG}" "${TARGET_DIGEST}" "${IMAGE_REFERENCE}" <<'PYTHON'
+IMAGE_REFERENCE="${REGISTRY}/$(yq -r ".${IMAGE_PATH}.repository" "${VALUES_FILE}"):${TARGET_TAG}@${TARGET_DIGEST}"
+python3 - "${VALUES_FILE}" "${CHART_FILE}" "${IMAGE_PATH}" "${TARGET_TAG}" "${TARGET_DIGEST}" "${IMAGE_REFERENCE}" <<'PYTHON'
 import re
 import sys
 
-values_file, chart_file, tag, digest, image_reference = sys.argv[1:6]
+values_file, chart_file, image_path, tag, digest, image_reference = sys.argv[1:7]
 
 
-def rewrite(path, substitutions):
-    with open(path, encoding="utf-8") as handle:
-        content = handle.read()
-    for pattern, replacement in substitutions:
-        content, count = re.subn(pattern, replacement, content, count=1)
-        if not count:
-            raise SystemExit(f"{path}: no line matched {pattern!r}")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(content)
+def indent_of(line):
+    return len(line) - len(line.lstrip(" "))
 
 
-# Only the tag/digest lines inside the top-level image: block.
-image_block = re.compile(r"(?ms)^image:\n(?:[ \t].*\n|\n)*")
+def is_content(line):
+    return bool(line.strip()) and not line.lstrip().startswith("#")
+
+
+def find_block(lines, path):
+    """The line range holding the children of the mapping at a dotted path."""
+    start, end = 0, len(lines)
+    for key in path.split("."):
+        children = next((indent_of(line) for line in lines[start:end] if is_content(line)), 0)
+        header = next(
+            (
+                number
+                for number in range(start, end)
+                if re.match(rf"^ {{{children}}}{re.escape(key)}:\s*$", lines[number])
+            ),
+            None,
+        )
+        if header is None:
+            raise SystemExit(f"{values_file}: no {path}: block")
+        start = header + 1
+        end = next(
+            (
+                number
+                for number in range(start, end)
+                if is_content(lines[number]) and indent_of(lines[number]) <= children
+            ),
+            end,
+        )
+    return start, end
+
+
+# Only the tag/digest lines inside the image's own block.
 with open(values_file, encoding="utf-8") as handle:
-    values_content = handle.read()
-match = image_block.search(values_content)
-if match is None:
-    raise SystemExit(f"{values_file}: no top-level image: block")
-block = match.group(0)
-block = re.sub(r"(?m)^(\s+tag:\s*).*$", lambda m: m.group(1) + tag, block, count=1)
-block = re.sub(r"(?m)^(\s+digest:\s*).*$", lambda m: m.group(1) + digest, block, count=1)
-values_content = values_content[: match.start()] + block + values_content[match.end() :]
+    lines = handle.readlines()
+start, end = find_block(lines, image_path)
+for key, value in (("tag", tag), ("digest", digest)):
+    for number in range(start, end):
+        match = re.match(rf"^(\s+{key}:\s*).*$", lines[number])
+        if match:
+            lines[number] = f"{match.group(1)}{value}\n"
+            break
+    else:
+        raise SystemExit(f"{values_file}: {image_path} has no {key}: line")
 with open(values_file, "w", encoding="utf-8") as handle:
-    handle.write(values_content)
+    handle.writelines(lines)
 
-rewrite(
-    chart_file,
-    [
-        (r'(?m)^appVersion:\s*.*$', f'appVersion: "{tag}"'),
-        (r"(?m)^(\s+image: )\S+$", lambda m: m.group(1) + image_reference),
-    ],
-)
+if image_path != "image":
+    raise SystemExit(0)
+
+with open(chart_file, encoding="utf-8") as handle:
+    content = handle.read()
+for pattern, replacement in (
+    (r"(?m)^appVersion:\s*.*$", f'appVersion: "{tag}"'),
+    (r"(?m)^(\s+image: )\S+$", lambda match: match.group(1) + image_reference),
+):
+    content, count = re.subn(pattern, replacement, content, count=1)
+    if not count:
+        raise SystemExit(f"{chart_file}: no line matched {pattern!r}")
+with open(chart_file, "w", encoding="utf-8") as handle:
+    handle.write(content)
 PYTHON
 
-echo "${CHART}: ${CURRENT_TAG:-<none>} (${CURRENT_DIGEST:-<none>}) -> ${TARGET_TAG} (${TARGET_DIGEST})"
+echo "${LABEL}: ${CURRENT_TAG:-<none>} (${CURRENT_DIGEST:-<none>}) -> ${TARGET_TAG} (${TARGET_DIGEST})"
 
 if [[ "${TARGET_TAG}" != "${CURRENT_TAG}" ]]; then
-  echo "appVersion moved to ${TARGET_TAG}; bump the chart version before publishing." >&2
+  if [[ "${IMAGE_PATH}" == image ]]; then
+    echo "appVersion moved to ${TARGET_TAG}; bump the chart version before publishing." >&2
+  else
+    echo "${IMAGE_PATH} moved to ${TARGET_TAG}; bump the chart version before publishing." >&2
+  fi
   exit 2
 fi
 exit 0

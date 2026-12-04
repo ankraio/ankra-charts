@@ -13,10 +13,10 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].image
-          value: docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
+          value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
       - equal:
           path: spec.template.spec.initContainers[0].image
-          value: docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
+          value: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
 
   - it: honours a private registry mirror
     template: templates/deployment.yaml
@@ -69,6 +69,73 @@ tests:
             name: HERMES_UID
             value: "10000"
 
+  - it: keeps the config Hermes has migrated until Helm renders a different one
+    template: templates/deployment.yaml
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'if \[ "false" = "true" \] \|\| \[ "\$last_seed" != "\$seed" \] \|\| ! grep -Eq ''\^_config_version:'
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'elif \[ "true" = "true" \]; then'
+
+  - it: writes the config on every start when asked to
+    template: templates/deployment.yaml
+    set:
+      bootstrap.resetOnRestart: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'if \[ "true" = "true" \] \|\| \[ "\$last_seed" != "\$seed" \]'
+
+  - it: only seeds a missing config when overwrite is off
+    template: templates/deployment.yaml
+    set:
+      bootstrap.overwrite: false
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'elif \[ "false" = "true" \]; then'
+
+  - it: lets the Secret's API_SERVER_KEY win over one stored in .env
+    template: templates/deployment.yaml
+    set:
+      secrets.existingSecret: hermes-credentials
+      extraEnvFrom:
+        - secretRef:
+            name: more-credentials
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'grep -Ev "\$key_line" "\$env_file" > "\$env_file.helm"'
+      - equal:
+          path: spec.template.spec.initContainers[0].envFrom
+          value:
+            - secretRef:
+                name: hermes-credentials
+                optional: false
+            - secretRef:
+                name: more-credentials
+
+  - it: knows about an API_SERVER_KEY set through extraEnv
+    template: templates/deployment.yaml
+    set:
+      extraEnv:
+        - name: API_SERVER_KEY
+          valueFrom:
+            secretKeyRef:
+              name: api-key
+              key: token
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: API_SERVER_KEY
+            valueFrom:
+              secretKeyRef:
+                name: api-key
+                key: token
+
   - it: keeps the root filesystem read-only with a writable /run for s6-overlay
     template: templates/deployment.yaml
     asserts:
@@ -88,6 +155,8 @@ tests:
           value:
             - CHOWN
             - DAC_OVERRIDE
+            - FOWNER
+            - KILL
             - SETGID
             - SETUID
       - equal:

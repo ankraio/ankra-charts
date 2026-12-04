@@ -2,8 +2,8 @@ apiVersion: v2
 name: hermes-agent
 description: Nous Research Hermes Agent on Kubernetes - digest-pinned, non-root, egress-restricted by default, with managed-secret and supply-chain guardrails.
 type: application
-version: 0.4.0
-appVersion: "v0.23.5"
+version: 0.5.0
+appVersion: "v0.23.6"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 
@@ -52,19 +52,15 @@ annotations:
     url: https://github.com/ankraio/ankra-charts#verifying-a-published-chart
   artifacthub.io/images: |
     - name: hermes-agent
-      image: docker.io/nousresearch/hermes-agent:v0.23.5@sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854
+      image: docker.io/nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
   artifacthub.io/changes: |
-    - kind: changed
-      description: "Hermes v0.23.5 (from v2026.8.27), pinned by multi-arch index digest. The bundled Chromium gets --no-sandbox via config.values.browser.chromium_args, boot-time plugin installs stay off (HERMES_DISABLE_LAZY_INSTALLS=1 unless lazyInstalls.enabled or camofox.enabled), the CDP sidecar is wired with BROWSER_CDP_URL, and the removed security.tirith_* keys are gone."
+    - kind: security
+      description: "API_SERVER_KEY from the Secret is the key callers use: a generated key left in /opt/data/.env by an earlier start no longer overrides it."
     - kind: fixed
-      description: "mcp.servers is merged into config.yaml as mcp_servers, the only place Hermes reads MCP servers; the mcp.json that 0.3.x wrote was never read."
-    - kind: security
-      description: "config.yaml and SOUL.md (config.raw, MCP headers and env) ship in a Secret instead of a ConfigMap; bootstrap.existingSecret supplies them from a Secret you manage."
-    - kind: security
-      description: "The RBAC guard refuses secrets, pods/exec, pods/attach, pods/portforward, pods/ephemeralcontainers, serviceaccounts/token, nodes/proxy, the escalate/bind/impersonate verbs, resource wildcards and clusterWide unless waived."
-    - kind: security
-      description: "npm.packages and npx/bunx/pnpx/uvx MCP servers must name exact versions (no @latest) unless hardening.allowUnpinnedPackages; an Ingress without TLS is refused unless hardening.allowIngressWithoutTls."
+      description: "config.yaml is written when the Helm content changes instead of on every pod start, so Hermes no longer repeats its config migrations; bootstrap.resetOnRestart=true restores the old behaviour."
+    - kind: fixed
+      description: "The root supervisor gets CAP_FOWNER and CAP_KILL: a restarted pod could sit without a gateway until the startup probe gave up, and every shutdown ended in SIGKILL."
     - kind: changed
-      description: "Browser sidecar chromedp/headless-shell refreshed to Chromium 159.0.8154.34; Camofox sidecar targets v1.19.0 and runs as non-root uid 1000."
-    - kind: removed
-      description: "Operator mode (HermesTenant CRD and resources) is removed: no controller ever reconciled it. operator.enabled=true is refused; Helm leaves an installed CRD in place."
+      description: "Hermes v0.23.6. Feishu/Lark, QQ Bot, DingTalk, Weixin and WeCom are plugins now; the ByteRover and RetainDB memory providers are gone."
+    - kind: changed
+      description: "The Camofox sidecar image is pinned by digest (v1.19.0), and the CDP sidecar moves to Chromium 159.0.8154.59 and is re-pinned by the daily sync."
