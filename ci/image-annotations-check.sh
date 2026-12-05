@@ -45,9 +45,7 @@ for chart in "${charts[@]}"; do
     echo "${chart}: $(grep -c . <<< "${images}" || true) image(s)"
     continue
   fi
-  # ankra-cloud-cosi's next release corrects its annotation; this exception goes
-  # with it (ankra-4yhjr9.15).
-  [[ "${chart}" == ankra-cloud-cosi ]] || failures=$((failures + 1))
+  failures=$((failures + 1))
   echo "${chart}/Chart.yaml artifacthub.io/images does not match the images it renders by default (- annotation, + rendered):" >&2
   diff <(echo "${annotated}") <(echo "${images}") | sed -n 's/^</  -/p; s/^>/  +/p' >&2 || true
 done
