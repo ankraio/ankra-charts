@@ -15,8 +15,9 @@ In-tree Helm charts maintained by the Ankra platform team.
 | [`psono`](psono/README.md) | Self-hosted [Psono](https://psono.com/) password manager — server, web client and optional admin client behind a single Ingress (Traefik by default). Bring your own PostgreSQL + Secrets. | Hand-written from Psono [server install docs](https://doc.psono.com/admin/installation/install-server-ce.html); images `psono/psono-{server,client,admin-client}`. |
 | [`isms-builder`](isms-builder/README.md) | [ISMS Builder](https://github.com/coolstartnow/isms-builder) - open-source ISO 27001 / NIS2 ISMS template builder. Digest-pinned, non-root (restricted-profile), persistent data volume, same-namespace-only NetworkPolicy, with render-time hardening guardrails. | Ankra-maintained; upstream image `ghcr.io/coolstartnow/isms-builder`, digest re-pinned via `scripts/sync-image-digest.sh`. |
 | [`ankra-cloud-csi`](ankra-cloud-csi/README.md) | Ankra Cloud CSI block-storage driver `csi.ankra.cloud` - controller Deployment, node DaemonSet, five StorageClasses (zone-aware `ankra-default` default), snapshots, online expansion, per-node storage capacity for the scheduler. Multi-arch image on `share.ankra.cloud`. | Ankra-maintained in [`ankraio/ankra-cloud-csi`](https://github.com/ankraio/ankra-cloud-csi) (`charts/ankra-cloud-csi`); copied here for each release. |
-| [`ankra-cloud-cosi`](ankra-cloud-cosi/README.md) | Ankra Cloud COSI driver `cosi.ankra.cloud` (preview) - S3 buckets on Ankra Cloud object storage from `BucketClaim`s, and a Secret with the endpoint and key from `BucketAccess`es. One Deployment with the upstream provisioner sidecar. Multi-arch image on `share.ankra.cloud`. | Ankra-maintained in [`ankraio/ankra-cloud-csi`](https://github.com/ankraio/ankra-cloud-csi) (`charts/ankra-cloud-cosi`); copied here for each release. |
+| [`ankra-cloud-cosi`](ankra-cloud-cosi/README.md) | Ankra Cloud COSI driver `cosi.ankra.cloud` (preview) - S3 buckets on Ankra Cloud object storage from `BucketClaim`s, and a Secret with the endpoint and key from `BucketAccess`es. One Deployment with the upstream provisioner sidecar. Needs `cosi-controller` installed first. Multi-arch image on `share.ankra.cloud`. | Ankra-maintained in [`ankraio/ankra-cloud-csi`](https://github.com/ankraio/ankra-cloud-csi) (`charts/ankra-cloud-cosi`); copied here for each release. |
 | [`gateway-api-crds`](gateway-api-crds/README.md) | Kubernetes Gateway API CRDs, standard channel, plus upstream's safe-upgrades admission policy. Kept on uninstall. The chart version is the Gateway API release. | Vendored from upstream [`kubernetes-sigs/gateway-api`](https://github.com/kubernetes-sigs/gateway-api) by `scripts/sync-gateway-api-crds.sh` |
+| [`cosi-controller`](cosi-controller/README.md) | The Kubernetes [COSI](https://github.com/kubernetes-sigs/container-object-storage-interface) controller and its CRDs (BucketClass, BucketClaim, Bucket, BucketAccessClass, BucketAccess; `objectstorage.k8s.io/v1alpha1`), which a COSI driver such as `ankra-cloud-cosi` needs first. CRDs kept on uninstall; controller hardened and pinned by digest. The chart version is the COSI release. | Vendored from upstream [`kubernetes-sigs/container-object-storage-interface`](https://github.com/kubernetes-sigs/container-object-storage-interface) at a release tag by `scripts/sync-cosi-controller.sh <tag>`; bumped by hand, together with `ankra-cloud-cosi`'s sidecar. |
 | [`kamaji`](kamaji/README.md) | [Kamaji](https://github.com/clastix/kamaji) hosted control plane manager - runs tenant Kubernetes control planes as pods (TenantControlPlane, DataStore and KubeconfigGenerator CRDs). Needs cert-manager. The `kamaji-etcd` subchart is removed, so it deploys no datastore and sets no default one; telemetry is off. | Vendored from upstream [`clastix/kamaji`](https://github.com/clastix/kamaji) (`charts/kamaji`, Apache-2.0) at an edge tag by `scripts/sync-kamaji.sh <tag>`; bumped by hand, image pinned to the tag. The chart version is the tag without `-edge`. |
 
 ## Install via `helm repo add` (recommended)
@@ -69,8 +70,12 @@ kubectl -n kube-system create secret generic ankra-cloud-csi-api --from-literal=
 helm install ankra-cloud-csi ankra/ankra-cloud-csi --version 0.4.0 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api
 
-# Ankra Cloud COSI (object storage buckets) - needs the COSI CRDs and controller first, see its README.
-helm install ankra-cloud-cosi ankra/ankra-cloud-cosi --version 0.3.0 -n kube-system \
+# COSI controller and CRDs - once per cluster, before any COSI driver. Uninstall keeps the CRDs.
+helm install cosi-controller ankra/cosi-controller --version 0.2.2 \
+  -n container-object-storage-system --create-namespace
+
+# Ankra Cloud COSI (object storage buckets) - after cosi-controller.
+helm install ankra-cloud-cosi ankra/ankra-cloud-cosi --version 0.3.1 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api --set bucketClass.zone=<zone>
 
 # Kamaji (hosted control planes) - needs cert-manager. The CRDs' conversion
@@ -134,6 +139,10 @@ helm install ankra-cloud-csi oci://ghcr.io/ankraio/ankra-charts/ankra-cloud-csi 
 # Gateway API CRDs (standard channel), kept on uninstall
 helm install gateway-api-crds oci://ghcr.io/ankraio/ankra-charts/gateway-api-crds \
   --version 1.7.0 -n gateway-system --create-namespace
+
+# COSI controller and CRDs (objectstorage.k8s.io/v1alpha1), CRDs kept on uninstall
+helm install cosi-controller oci://ghcr.io/ankraio/ankra-charts/cosi-controller \
+  --version 0.2.2 -n container-object-storage-system --create-namespace
 
 # Psono (self-hosted password manager) — requires the BYO Secrets described
 # in psono/README.md to already exist in the target namespace.
@@ -268,8 +277,8 @@ CI runs on [Ankra Pipelines](https://docs.ankra.io) from [`.ankra/pipeline.yaml`
 | `shellcheck` | PR / push to `main` touching `scripts/`, `ci/`, `Makefile` | `shellcheck scripts/*.sh ci/*.sh`, then the tests of the CI scripts (`ci/*-test.sh`). |
 | `secret-scan` | every PR / push to `main` (weekly as `secret-scan-weekly`) | Full-history [`gitleaks`](https://github.com/gitleaks/gitleaks) scan. Config: [`.gitleaks.toml`](.gitleaks.toml); false positives: [`.gitleaksignore`](.gitleaksignore). |
 | `charts` | every PR / push to `main` | `make test` (lint, template, unittest) over every chart, including those with no gate of their own, and [`ci/image-annotations-check.sh`](ci/image-annotations-check.sh): each `artifacthub.io/images` annotation lists exactly the images the chart renders by default. |
-| `gate-<chart>` | PR / push touching that chart, `scripts/`, `ci/` or `Makefile` | [`ci/chart-gate.sh`](ci/chart-gate.sh): `helm lint`, `helm template` of every overlay, `kubeconform`, `helm-unittest`; for hermes-agent, isms-builder and claude-code-openai-wrapper also the guardrails that weak configurations are refused for the right reason, `trivy config` (fails on HIGH/CRITICAL) and the check that the pinned image digest still resolves; for gateway-api-crds the upstream-match and CRD-annotation checks; for kamaji the upstream-match check (`scripts/sync-kamaji.sh` at the appVersion tag gives no diff), the pinned image on every Deployment, no `kamaji-etcd` dependency, no default datastore and telemetry off. |
-| `dry-run` × 1.27 / 1.29 / 1.31 / 1.34 / 1.35 / 1.36 | PR / push touching any chart it installs | [`ci/dry-run.sh`](ci/dry-run.sh): `helm install --dry-run=server` against a real kube-apiserver per minor, the upcloud charts and the kamaji CRDs (server-side apply, all Established) on 1.34-1.36 and the others on 1.27-1.31 (envtest builds started as processes; a pipeline step cannot run kind), plus a real install of gateway-api-crds on 1.31 that checks the release Secret stays under the 1 MiB limit and that uninstall keeps the CRDs. |
+| `gate-<chart>` | PR / push touching that chart, `scripts/`, `ci/` or `Makefile` | [`ci/chart-gate.sh`](ci/chart-gate.sh): `helm lint`, `helm template` of every overlay, `kubeconform`, `helm-unittest`; for hermes-agent, isms-builder and claude-code-openai-wrapper also the guardrails that weak configurations are refused for the right reason, `trivy config` (fails on HIGH/CRITICAL) and the check that the pinned image digest still resolves; for gateway-api-crds the upstream-match and CRD-annotation checks; for kamaji the upstream-match check (`scripts/sync-kamaji.sh` at the appVersion tag gives no diff), the pinned image on every Deployment, no `kamaji-etcd` dependency, no default datastore and telemetry off; for cosi-controller the upstream-match check (`scripts/sync-cosi-controller.sh` at the appVersion tag gives no diff, so the pinned digest still resolves), every CRD kept on uninstall and serving `objectstorage.k8s.io/v1alpha1`, and `ankra-cloud-cosi`'s sidecar at the same COSI release (also checked by `gate-ankra-cloud`). |
+| `dry-run` × 1.27 / 1.29 / 1.31 / 1.34 / 1.35 / 1.36 | PR / push touching any chart it installs | [`ci/dry-run.sh`](ci/dry-run.sh): `helm install --dry-run=server` against a real kube-apiserver per minor, the upcloud charts and the kamaji CRDs (server-side apply, all Established) on 1.34-1.36 and the others on 1.27-1.31 (envtest builds started as processes; a pipeline step cannot run kind), plus a real install of gateway-api-crds on 1.31 that checks the release Secret stays under the 1 MiB limit and that uninstall keeps the CRDs, and on every minor a real install of cosi-controller with `ankra-cloud-cosi` dry-run against the CRDs it serves (its classes rendered and accepted) and an uninstall that keeps the CRDs. |
 | `sync-upcloud`, `sync-digitalocean`, `sync-cloudflare-operator`, `sync-hermes-agent` | daily schedule (`task=sync`) | [`ci/sync.sh`](ci/sync.sh): runs `scripts/sync-upstream.sh` / `scripts/sync-image-digest.sh`, lints the result and opens or updates a rolling PR (`chore/charts-<family>-sync`), labelled `needs-review` on a structural change and `security` when a pinned tag moved. A manual run on any branch but `main` is a dry run. |
 | `artifacthub-verify` | hourly schedule (`task=artifacthub-verify`) | Checks that the Helm repo is registered on Artifact Hub and that every version in the published `index.yaml` is listed there. |
 
@@ -395,6 +404,10 @@ helm unittest hermes-agent
 # Re-vendor kamaji at another upstream edge tag (no scheduled sync; bumped by hand).
 ./scripts/sync-kamaji.sh 26.11.4-edge
 
+# Re-vendor the COSI controller and CRDs at an upstream release tag (bumped by hand,
+# together with ankra-cloud-cosi's objectstorage-sidecar).
+./scripts/sync-cosi-controller.sh v0.2.2
+
 # Re-pin the hermes-agent image digest (check | <tag> | latest).
 ./scripts/sync-image-digest.sh hermes-agent check
 ./scripts/sync-image-digest.sh hermes-agent latest
@@ -423,6 +436,7 @@ ankra-charts/                        (this repo root)
 ├── digitalocean-csi/
 ├── gateway-api-crds/                (vendored by scripts/sync-gateway-api-crds.sh)
 ├── kamaji/                          (vendored by scripts/sync-kamaji.sh, bumped by hand)
+├── cosi-controller/                 (vendored by scripts/sync-cosi-controller.sh, bumped by hand)
 └── psono/                           (hand-written, no upstream sync)
 ```
 

@@ -1,0 +1,61 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "cosi-controller.name" . }}-sa
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cosi-controller.labels" . | nindent 4 }}
+---
+# Upstream's rules (templates/_upstream-rbac.tpl, vendored by scripts/sync-cosi-controller.sh): the controller reads
+# BucketClaims and BucketAccesses and updates them and their status, creates, updates and deletes Buckets, reads the
+# classes, and records events.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "cosi-controller.name" . }}-role
+  labels:
+    {{- include "cosi-controller.labels" . | nindent 4 }}
+rules:
+  {{- include "cosi-controller.upstreamClusterRoleRules" . | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "cosi-controller.name" . }}
+  labels:
+    {{- include "cosi-controller.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "cosi-controller.name" . }}-sa
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: ClusterRole
+  name: {{ include "cosi-controller.name" . }}-role
+  apiGroup: rbac.authorization.k8s.io
+---
+# The leader election Lease, in the release namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "cosi-controller.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cosi-controller.labels" . | nindent 4 }}
+rules:
+  {{- include "cosi-controller.upstreamLeaderElectionRules" . | nindent 2 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "cosi-controller.name" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cosi-controller.labels" . | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "cosi-controller.name" . }}-sa
+    namespace: {{ .Release.Namespace }}
+roleRef:
+  kind: Role
+  name: {{ include "cosi-controller.name" . }}
+  apiGroup: rbac.authorization.k8s.io

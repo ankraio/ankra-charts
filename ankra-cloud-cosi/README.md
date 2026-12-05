@@ -12,19 +12,20 @@ Source of truth: [github.com/ankraio/ankra-cloud-csi](https://github.com/ankraio
 
 ## Install
 
-1. The COSI CRDs and controller, release v0.2.2 (the `v1alpha1` API the driver and its pinned sidecar speak):
+1. The COSI CRDs and controller, release v0.2.2 (the `v1alpha1` API the driver and its pinned sidecar speak), with the
+   [`cosi-controller`](../cosi-controller/README.md) chart. Once per cluster; uninstalling it keeps the CRDs:
 
    ```bash
-   kubectl apply -k 'https://github.com/ankraio/ankra-cloud-csi//deploy/cosi-controller?ref=main'
-   kubectl -n container-object-storage-system rollout status deployment/container-object-storage-controller
+   helm repo add ankra https://ankraio.github.io/ankra-charts
+   helm repo update
+   helm install cosi-controller ankra/cosi-controller --version 0.2.2 \
+     -n container-object-storage-system --create-namespace
    ```
 
 2. The driver, with an API token whose user can operate object storage (**Settings → API tokens** in the console).
    It reads the token the same way as the `ankra-cloud-csi` chart, so one Secret serves both:
 
    ```bash
-   helm repo add ankra https://ankraio.github.io/ankra-charts
-   helm repo update
    kubectl -n kube-system create secret generic ankra-cloud-csi-api --from-literal=token=<token>
    helm install ankra-cloud-cosi ankra/ankra-cloud-cosi -n kube-system \
      --set api.existingSecret=ankra-cloud-csi-api --set bucketClass.zone=<zone>
@@ -33,7 +34,7 @@ Source of truth: [github.com/ankraio/ankra-cloud-csi](https://github.com/ankraio
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-cosi oci://share.ankra.cloud/charts/ankra-cloud-cosi --version 0.3.0 -n kube-system \
+helm install ankra-cloud-cosi oci://share.ankra.cloud/charts/ankra-cloud-cosi --version 0.3.1 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api --set bucketClass.zone=<zone>
 ```
 

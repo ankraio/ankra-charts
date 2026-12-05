@@ -1,0 +1,34 @@
+# The COSI controller and its CRDs, from the upstream release Chart.yaml appVersion names. The controller binds every
+# BucketClaim to a Bucket and hands Buckets and BucketAccesses to the driver their class names; a driver (for example
+# ankra-cloud-cosi) creates the buckets and keys. scripts/sync-cosi-controller.sh <tag> re-vendors the CRDs and the
+# controller's RBAC rules and pins the image below.
+
+image:
+  # @param image.repository The controller: upstream's release build (multi-arch: linux/amd64, linux/arm64).
+  repository: registry.k8s.io/sig-storage/objectstorage-controller
+  # @param image.tag The upstream release; matches appVersion. Set by scripts/sync-cosi-controller.sh.
+  tag: "v0.2.2"
+  # @param image.digest The digest the tag resolved to when the chart was vendored. The image reference is
+  # repository:tag@digest, so a re-pushed tag cannot change what runs. Empty pulls by tag alone.
+  digest: "sha256:1a403232505f78038737f3ffee2da053138a3acb7e225ff81c35980029fad162"
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# One replica is enough: the controller elects a leader (a Lease in the release namespace), and a second replica only
+# waits.
+replicas: 1
+# @param verbosity klog verbosity of the controller. Upstream's manifest runs at 5, which logs every object it handles.
+verbosity: 2
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+nodeSelector: {}
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+affinity: {}
+priorityClassName: ""

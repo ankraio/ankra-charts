@@ -1,8 +1,10 @@
 cosi.ankra.cloud is installed in {{ .Release.Namespace }}.
 {{- if not (include "ankra-cloud-cosi.servesCOSI" .) }}
 
-The cluster does not serve objectstorage.k8s.io/v1alpha1: install the COSI CRDs and controller (see the README of
-github.com/ankraio/ankra-cloud-csi) and upgrade this release. No BucketClass or BucketAccessClass was created.
+The cluster does not serve objectstorage.k8s.io/v1alpha1: install the COSI CRDs and controller with the cosi-controller
+chart, then upgrade this release. No BucketClass or BucketAccessClass was created.
+
+  helm install cosi-controller ankra/cosi-controller -n container-object-storage-system --create-namespace
 {{- else }}
 {{- if .Values.bucketClass.zone }}
 

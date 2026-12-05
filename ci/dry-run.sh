@@ -2,7 +2,8 @@
 # Server-side install checks against a real kube-apiserver of one Kubernetes
 # minor: `helm install --dry-run=server` for every chart that cannot become
 # Ready without its cloud or model provider, a real install of
-# gateway-api-crds (CRDs only, so it needs no kubelet), and the kamaji CRDs.
+# gateway-api-crds (CRDs only, so it needs no kubelet), the kamaji CRDs, and a
+# real install of cosi-controller with ankra-cloud-cosi checked against it.
 #
 # Usage: ci/dry-run.sh <envtest version>   (one installed by ci/tools.sh)
 #
@@ -217,5 +218,58 @@ else
     echo "uninstall kept the CRDs"
   fi
 fi
+
+# cosi-controller for real on every minor ankra-cloud-cosi supports (1.27+):
+# its CRDs and RBAC need no kubelet, and its Deployment is created and never
+# scheduled. Then ankra-cloud-cosi against the API it serves, so the apiserver
+# validates the BucketClass and BucketAccessClass the driver chart renders only
+# when the cluster serves objectstorage.k8s.io/v1alpha1, and the BucketClaim and
+# BucketAccess its README shows. Uninstalling must keep the CRDs.
+section "cosi-controller (real install, uninstall keeps the CRDs) and ankra-cloud-cosi against its CRDs"
+cosi_crds=(bucketclasses bucketclaims buckets bucketaccessclasses bucketaccesses)
+helm install cosi-controller cosi-controller -n container-object-storage-system --create-namespace > /dev/null
+for crd in "${cosi_crds[@]}"; do
+  kubectl wait --for=condition=Established --timeout=60s "crd/${crd}.objectstorage.k8s.io" > /dev/null
+done
+kubectl get crd "${cosi_crds[@]/%/.objectstorage.k8s.io}"
+# Discovery lists a new group a moment after its CRDs are Established, and Helm
+# reads its capabilities from discovery.
+for _ in $(seq 1 30); do
+  kubectl get --raw /apis/objectstorage.k8s.io/v1alpha1 > /dev/null 2>&1 && break
+  sleep 1
+done
+kubectl get --raw /apis/objectstorage.k8s.io/v1alpha1 > /dev/null
+cosi_manifest="$(helm install ankra-cloud-cosi ankra-cloud-cosi -n kube-system --dry-run=server \
+  --set api.existingSecret=ci --set bucketClass.zone=ci-zone)"
+for kind in BucketClass BucketAccessClass; do
+  if ! grep -qx "kind: ${kind}" <<< "${cosi_manifest}"; then
+    echo "ankra-cloud-cosi rendered no ${kind} against a cluster serving objectstorage.k8s.io/v1alpha1" >&2
+    exit 1
+  fi
+done
+create_namespace cosi-ci
+kubectl apply --dry-run=server -n cosi-ci -f - > /dev/null << 'CLAIM'
+apiVersion: objectstorage.k8s.io/v1alpha1
+kind: BucketClaim
+metadata:
+  name: uploads
+spec:
+  bucketClassName: ankra-objects
+  protocols: ["S3"]
+---
+apiVersion: objectstorage.k8s.io/v1alpha1
+kind: BucketAccess
+metadata:
+  name: uploads
+spec:
+  bucketClaimName: uploads
+  bucketAccessClassName: ankra-objects-key
+  credentialsSecretName: uploads-s3
+  protocol: S3
+CLAIM
+echo "ankra-cloud-cosi's classes and its README's BucketClaim and BucketAccess pass the apiserver"
+helm uninstall cosi-controller -n container-object-storage-system --wait --timeout 2m > /dev/null
+kubectl get crd "${cosi_crds[@]/%/.objectstorage.k8s.io}" > /dev/null
+echo "uninstall kept the CRDs"
 
 section "every server-side check passed on kube-apiserver ${kubernetes_version}"

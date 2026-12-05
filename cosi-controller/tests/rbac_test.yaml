@@ -1,0 +1,74 @@
+suite: controller RBAC
+templates:
+  - templates/rbac.yaml
+release:
+  name: cosi-controller
+  namespace: container-object-storage-system
+tests:
+  - it: renders the ServiceAccount, upstream's ClusterRole and binding, and the leader election Role and binding
+    asserts:
+      - hasDocuments:
+          count: 5
+      - documentIndex: 0
+        isKind:
+          of: ServiceAccount
+      - documentIndex: 1
+        isKind:
+          of: ClusterRole
+      - documentIndex: 2
+        isKind:
+          of: ClusterRoleBinding
+      - documentIndex: 3
+        isKind:
+          of: Role
+      - documentIndex: 4
+        isKind:
+          of: RoleBinding
+
+  - it: lets the controller create and delete Buckets, and only update claims and accesses
+    documentIndex: 1
+    asserts:
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["objectstorage.k8s.io"]
+            resources: ["buckets"]
+            verbs: ["get", "list", "watch", "update", "create", "delete"]
+      - contains:
+          path: rules
+          content:
+            apiGroups: ["objectstorage.k8s.io"]
+            resources: ["bucketclaims", "bucketaccesses", "bucketclaims/status", "bucketaccesses/status"]
+            verbs: ["get", "list", "watch", "update"]
+      - notContains:
+          path: rules
+          content:
+            apiGroups: [""]
+            resources: ["secrets"]
+          any: true
+
+  - it: binds the ClusterRole to the ServiceAccount in the release namespace
+    documentIndex: 2
+    asserts:
+      - equal:
+          path: subjects
+          value:
+            - kind: ServiceAccount
+              name: container-object-storage-controller-sa
+              namespace: container-object-storage-system
+      - equal:
+          path: roleRef.name
+          value: container-object-storage-controller-role
+
+  - it: keeps the leader election Lease rights to the release namespace
+    documentIndex: 3
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: container-object-storage-system
+      - equal:
+          path: rules
+          value:
+            - apiGroups: ["coordination.k8s.io"]
+              resources: ["leases"]
+              verbs: ["get", "watch", "list", "delete", "update", "create"]

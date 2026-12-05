@@ -1,8 +1,8 @@
 apiVersion: v2
 name: ankra-cloud-cosi
-description: COSI driver cosi.ankra.cloud for Ankra Cloud object storage (S3 buckets from BucketClaims, keys from BucketAccesses).
+description: COSI driver cosi.ankra.cloud for Ankra Cloud object storage (S3 buckets from BucketClaims, keys from BucketAccesses). Install the cosi-controller chart (the COSI controller and CRDs) first.
 type: application
-version: 0.3.0
+version: 0.3.1
 appVersion: "v0.2.0"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
@@ -27,7 +27,7 @@ annotations:
   artifacthub.io/category: storage
   artifacthub.io/prerelease: "true"
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "true"
+  artifacthub.io/containsSecurityUpdates: "false"
   artifacthub.io/maintainers: |
     - name: Ankra AB
       email: admin@ankra.io
@@ -47,9 +47,5 @@ annotations:
     - name: objectstorage-sidecar
       image: registry.k8s.io/sig-storage/objectstorage-sidecar:v0.2.2@sha256:c7166a73a303c43c8c1dca3e81aacf2fa85e98b46bcab0b64249cde19fa67979
   artifacthub.io/changes: |
-    - kind: security
-      description: "Every BucketAccess gets an S3 key of its own that opens its bucket and nothing else, and deleting the BucketAccess revokes it. Before, every access got the account's one key in the zone, which opens every bucket there. Secrets granted before keep that key until their BucketAccess is created again and the account's key is rotated."
     - kind: changed
-      description: "The ankra-objects-key BucketAccessClass is created by default again (bucketAccessClass.enabled true). A zone on the single-node S3 server has no keys to one bucket: a BucketAccess there is refused."
-    - kind: fixed
-      description: "The artifacthub.io/images annotation lists the pinned objectstorage sidecar the chart installs."
+      description: "The README, the chart description and the install notes say to install the cosi-controller chart from this repository first: the COSI controller and CRDs v0.2.2, the release the pinned objectstorage-sidecar speaks. What the chart renders is unchanged."
