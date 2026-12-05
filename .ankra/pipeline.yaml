@@ -34,9 +34,13 @@
 # clusters pull without credentials (ci/distribute-image.sh).
 #
 # charts_git is the organisation's GitHub App credential, used only by the sync
-# stages to push their branch and open the pull request. It is a protected
-# section, as are the two registry logins the checkov copy reads and writes
-# with: the sync stages and distribute-checkov-image fail until an
+# stages to push their branch and open or update the pull request and its
+# labels in this repository (the upstream release lookups it also signs are
+# public reads, for the rate limit). It asks for exactly that: contents and
+# pull_requests write on this repository; without permissions the token would
+# be contents: read (cluster#7317) and every push would be refused. It is a
+# protected section, as are the two registry logins the checkov copy reads and
+# writes with: the sync stages and distribute-checkov-image fail until an
 # administrator approves this definition
 # (ankra pipeline definitions approve <definition-id>).
 apiVersion: ankra.io/v1
@@ -129,6 +133,9 @@ credentials:
   - name: "github-app-ankraio"
     from: "git"
     as: "charts_git"
+    permissions:
+      contents: "write"
+      pull_requests: "write"
 stages:
   - name: "checkout"
     kind: "checkout"
