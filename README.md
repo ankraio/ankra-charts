@@ -70,7 +70,7 @@ helm install ankra-cloud-csi ankra/ankra-cloud-csi --version 0.4.0 -n kube-syste
   --set api.existingSecret=ankra-cloud-csi-api
 
 # Ankra Cloud COSI (object storage buckets) - needs the COSI CRDs and controller first, see its README.
-helm install ankra-cloud-cosi ankra/ankra-cloud-cosi --version 0.2.1 -n kube-system \
+helm install ankra-cloud-cosi ankra/ankra-cloud-cosi --version 0.3.0 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api --set bucketClass.zone=<zone>
 
 # Kamaji (hosted control planes) - needs cert-manager. The CRDs' conversion

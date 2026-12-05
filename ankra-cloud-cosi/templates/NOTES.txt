@@ -19,10 +19,10 @@ No BucketAccessClass was created (bucketAccessClass.enabled is false).
 {{- end }}
 {{- end }}
 
-WARNING: every BucketAccess in a zone gets the same key: the Ankra Cloud account's one S3 key there, which reads and
-writes every bucket of the account in that zone, backup buckets and buckets created outside Kubernetes included.
-Whoever may create a BucketAccess with a class of driver cosi.ankra.cloud, in any namespace, gets that key. Allow the
-create verb on objectstorage.k8s.io bucketaccesses only to those who may hold it, and use a separate Ankra Cloud
-account for workloads that must not see each other's objects.
+Every BucketAccess gets an S3 key that opens its bucket and nothing else. Deleting the BucketAccess revokes the key.
+
+Secrets granted by a chart before 0.3.0 hold the Ankra Cloud account's own key, which opens every bucket of the
+account in the zone, and deleting their BucketAccess does not revoke it. Create those BucketAccesses again, then rotate
+the account's key in the zone.
 
 Check the driver: kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/name=ankra-cloud-cosi

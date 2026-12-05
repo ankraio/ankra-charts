@@ -8,22 +8,22 @@ release:
 set:
   api.existingSecret: ankra-cloud-csi-api
 tests:
-  - it: creates no BucketAccessClass by default, since every access would get the account's key
-    template: templates/bucketaccessclass.yaml
-    capabilities:
-      apiVersions:
-        - objectstorage.k8s.io/v1alpha1/BucketClass
-    asserts:
-      - hasDocuments:
-          count: 0
-
-  - it: creates the key BucketAccessClass when it is turned on
+  - it: creates no BucketAccessClass when it is turned off
     template: templates/bucketaccessclass.yaml
     capabilities:
       apiVersions:
         - objectstorage.k8s.io/v1alpha1/BucketClass
     set:
-      bucketAccessClass.enabled: true
+      bucketAccessClass.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: creates the key BucketAccessClass by default, since every access gets a key to its own bucket
+    template: templates/bucketaccessclass.yaml
+    capabilities:
+      apiVersions:
+        - objectstorage.k8s.io/v1alpha1/BucketClass
     asserts:
       - hasDocuments:
           count: 1
@@ -41,8 +41,6 @@ tests:
 
   - it: creates no BucketAccessClass when the cluster does not serve the COSI API
     template: templates/bucketaccessclass.yaml
-    set:
-      bucketAccessClass.enabled: true
     asserts:
       - hasDocuments:
           count: 0

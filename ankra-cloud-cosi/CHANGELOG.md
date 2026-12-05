@@ -10,6 +10,34 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
+### Security
+
+- Every BucketAccess gets an S3 key of its own that opens its bucket and nothing
+  else. The object store enforces it, and deleting the BucketAccess revokes the
+  key. Before, every access got the account's one key in the zone, which opens
+  every bucket of the account there, and revoking did nothing.
+
+### Changed
+
+- The `ankra-objects-key` BucketAccessClass is created by default again
+  (`bucketAccessClass.enabled: true`), since every key it hands out opens one
+  bucket. A BucketAccess in a zone on the single-node S3 server is refused: that
+  server has no keys to one bucket.
+- Driver image v0.2.0.
+
+Source: ankraio/ankra-cloud-csi#21.
+
+### Upgrading
+
+- Secrets granted by a chart before 0.3.0 hold the account's own key in the
+  zone, and deleting their BucketAccess does not revoke it. Create those
+  BucketAccesses again, then rotate the account's key
+  (`POST /v1/object-storage/{zone}/rotate-keys`). Keys to one bucket survive the
+  rotation.
+- The class is created on upgrade unless `bucketAccessClass.enabled=false`.
+
 ## [0.2.1] - 2026-12-05
 
 ### Fixed
