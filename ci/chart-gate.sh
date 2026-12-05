@@ -23,6 +23,27 @@ section() {
   printf '\n==> %s\n' "$*"
 }
 
+# private_checkout puts the commit under test in a git repository of this
+# step's own, under its scratch directory, and prints the path. The drift
+# checks below re-run sync scripts that rewrite chart directories in place
+# (sync-kamaji.sh removes kamaji/ before it extracts the chart again), and every
+# gate runs beside the charts stage on the one workspace they share. Run in the
+# shared checkout, a drift check removed kamaji/ while the charts stage was
+# rendering it, which failed with "Chart.yaml file is missing" (ankra-4yhjr9.25).
+# Each sync script finds the repository from its own location, so the copy's
+# script writes only into the copy.
+private_checkout() {
+  local destination="${CI_SCRATCH}/private-checkout"
+  rm -rf "${destination}"
+  mkdir -p "${destination}"
+  git archive --format=tar HEAD | tar -x -C "${destination}"
+  git -C "${destination}" -c init.defaultBranch=main init --quiet
+  git -C "${destination}" add --all
+  git -C "${destination}" -c user.name=chart-gate -c user.email=chart-gate@localhost \
+    commit --quiet --no-gpg-sign --no-verify --message "the commit under test"
+  printf '%s\n' "${destination}"
+}
+
 # The Kubernetes version kubeconform validates against; the upcloud charts
 # require 1.34+, the rest are checked at 1.31.
 kubeconform_kubernetes_version=1.31.0
@@ -204,15 +225,17 @@ image_pin_check() {
     echo "${chart} has uncommitted changes before the check; refusing to judge it" >&2
     exit 1
   fi
-  ./scripts/sync-image-digest.sh "${chart}" check
-  if ! git diff --quiet --exit-code -- "${chart}"; then
+  local checkout
+  checkout="$(private_checkout)"
+  "${checkout}/scripts/sync-image-digest.sh" "${chart}" check
+  if ! git -C "${checkout}" diff --quiet --exit-code -- "${chart}"; then
     echo "check mode should never write; something is wrong with the sync script" >&2
     exit 1
   fi
-  ./scripts/sync-image-digest.sh "${chart}"
-  if ! git diff --quiet --exit-code -- "${chart}"; then
+  "${checkout}/scripts/sync-image-digest.sh" "${chart}"
+  if ! git -C "${checkout}" diff --quiet --exit-code -- "${chart}"; then
     echo "the pinned tag no longer resolves to the pinned digest - the tag moved" >&2
-    git --no-pager diff -- "${chart}"
+    git -C "${checkout}" --no-pager diff -- "${chart}"
     exit 1
   fi
   echo "the pinned digest still matches the registry"
@@ -310,8 +333,9 @@ case "${group}" in
       echo "Chart.yaml version ${version} does not match appVersion ${tag}" >&2
       exit 1
     fi
-    bash scripts/sync-gateway-api-crds.sh "${tag}"
-    git diff --exit-code -- "${chart}/templates"
+    checkout="$(private_checkout)"
+    bash "${checkout}/scripts/sync-gateway-api-crds.sh" "${tag}"
+    git -C "${checkout}" diff --exit-code -- "${chart}/templates"
 
     section "every CRD carries the bundle version the chart names, and is kept on uninstall"
     helm template "${chart}" "${chart}" --kube-version 1.31.0 > "${rendered}/${chart}.yaml"
@@ -369,11 +393,12 @@ CHECK
       echo "${chart} declares or carries a subchart; kamaji-etcd must stay out" >&2
       exit 1
     fi
-    bash scripts/sync-kamaji.sh "${tag}"
-    if [[ -n "$(git status --porcelain -- "${chart}")" ]]; then
+    checkout="$(private_checkout)"
+    bash "${checkout}/scripts/sync-kamaji.sh" "${tag}"
+    if [[ -n "$(git -C "${checkout}" status --porcelain -- "${chart}")" ]]; then
       echo "${chart} differs from what scripts/sync-kamaji.sh ${tag} vendors" >&2
-      git status --porcelain -- "${chart}"
-      git --no-pager diff -- "${chart}"
+      git -C "${checkout}" status --porcelain -- "${chart}"
+      git -C "${checkout}" --no-pager diff -- "${chart}"
       exit 1
     fi
 
