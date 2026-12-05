@@ -34,7 +34,7 @@ Source of truth: [github.com/ankraio/ankra-cloud-csi](https://github.com/ankraio
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-cosi oci://share.ankra.cloud/charts/ankra-cloud-cosi --version 0.3.1 -n kube-system \
+helm install ankra-cloud-cosi oci://share.ankra.cloud/charts/ankra-cloud-cosi --version 0.3.2 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api --set bucketClass.zone=<zone>
 ```
 
@@ -49,6 +49,12 @@ Every BucketAccess gets an S3 key of its own. The object store itself holds it t
 lists and deletes objects there, and is refused every other bucket, listing or creating buckets, and the bucket's own
 settings. Deleting the BucketAccess revokes the key at once; the objects stay. The account's own key, which opens every
 bucket, stays with the driver.
+
+From driver v0.2.1 (chart 0.3.2) that also holds for a BucketAccess deleted while its key was being made, which the
+COSI v0.2.2 sidecar never asks to revoke: the driver names each key after its BucketAccess and this installation
+(`ba-<uid>-<tag>`), a grant that is retried gets the same key, and every 10 minutes (`-reap-interval`) it revokes the
+keys of this installation whose BucketAccess is gone or being deleted. Keys of another cluster on the same account are
+left alone. The [driver's README](https://github.com/ankraio/ankra-cloud-csi#object-storage-cosi) has the details.
 
 - The key cannot set an ACL, and an upload that makes its object public with a canned ACL or a grant header is refused.
   The store does not check those on a copy, on starting a multipart upload, or on a browser (POST) upload, so whoever
