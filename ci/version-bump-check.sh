@@ -42,8 +42,13 @@ merge_base="$(git merge-base HEAD "${base_ref}")"
 echo "comparing HEAD $(git rev-parse --short HEAD) with main $(git rev-parse --short "${base_ref}") (merge base $(git rev-parse --short "${merge_base}"))"
 
 chart_version() {
-  # chart_version <commit> <chart>: the version: line of <chart>/Chart.yaml.
-  git show "$1:$2/Chart.yaml" 2> /dev/null | yq -r '.version // ""'
+  # chart_version <commit> <chart>: the version: line of <chart>/Chart.yaml,
+  # empty when the chart is not in <commit>. Read before parsing: piped into yq,
+  # the failing git show of a new chart failed the pipeline (pipefail) and with
+  # it the whole check.
+  local chart_file
+  chart_file="$(git show "$1:$2/Chart.yaml" 2> /dev/null)" || return 0
+  yq -r '.version // ""' <<< "${chart_file}"
 }
 
 # image_tag <commit> <image>: what decides the tag images/<image> is published
