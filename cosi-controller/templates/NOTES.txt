@@ -1,0 +1,11 @@
+The COSI controller {{ .Chart.AppVersion }} runs in {{ .Release.Namespace }}, and the cluster serves the COSI API
+objectstorage.k8s.io/v1alpha1 (BucketClass, BucketClaim, Bucket, BucketAccessClass, BucketAccess).
+
+The controller creates no bucket by itself: install a COSI driver next. For Ankra Cloud object storage:
+
+  helm install ankra-cloud-cosi ankra/ankra-cloud-cosi -n kube-system \
+    --set api.existingSecret=<Secret with an Ankra Cloud API token> --set bucketClass.zone=<zone>
+
+Check the controller: kubectl -n {{ .Release.Namespace }} get deployment {{ include "cosi-controller.name" . }}
+
+Uninstalling this release keeps the CRDs: deleting a CRD deletes every BucketClaim, Bucket or BucketAccess of its kind.

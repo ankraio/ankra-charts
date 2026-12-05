@@ -1,0 +1,59 @@
+# The vendored CRDs (scripts/sync-cosi-controller.sh): the API the ankra-cloud-cosi sidecar speaks, accepted by the
+# apiserver in a *.k8s.io group, and kept on uninstall.
+suite: COSI CRDs
+templates:
+  - templates/objectstorage.k8s.io_bucketaccessclasses.yaml
+  - templates/objectstorage.k8s.io_bucketaccesses.yaml
+  - templates/objectstorage.k8s.io_bucketclaims.yaml
+  - templates/objectstorage.k8s.io_bucketclasses.yaml
+  - templates/objectstorage.k8s.io_buckets.yaml
+release:
+  name: cosi-controller
+  namespace: container-object-storage-system
+tests:
+  - it: renders one CRD per file, kept on uninstall, approved for the k8s.io group, serving and storing v1alpha1
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: CustomResourceDefinition
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: metadata.annotations["api-approved.kubernetes.io"]
+          value: https://github.com/kubernetes/enhancements/tree/master/keps/sig-storage/1979-object-storage-support
+      - equal:
+          path: spec.group
+          value: objectstorage.k8s.io
+      - lengthEqual:
+          path: spec.versions
+          count: 1
+      - equal:
+          path: spec.versions[0].name
+          value: v1alpha1
+      - equal:
+          path: spec.versions[0].served
+          value: true
+      - equal:
+          path: spec.versions[0].storage
+          value: true
+
+  - it: makes Bucket, BucketClass and BucketAccessClass cluster-scoped
+    templates:
+      - templates/objectstorage.k8s.io_buckets.yaml
+      - templates/objectstorage.k8s.io_bucketclasses.yaml
+      - templates/objectstorage.k8s.io_bucketaccessclasses.yaml
+    asserts:
+      - equal:
+          path: spec.scope
+          value: Cluster
+
+  - it: makes BucketClaim and BucketAccess namespaced
+    templates:
+      - templates/objectstorage.k8s.io_bucketclaims.yaml
+      - templates/objectstorage.k8s.io_bucketaccesses.yaml
+    asserts:
+      - equal:
+          path: spec.scope
+          value: Namespaced

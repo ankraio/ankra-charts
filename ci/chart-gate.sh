@@ -6,7 +6,8 @@
 #
 # Usage: ci/chart-gate.sh <group>
 #   upcloud | digitalocean | cloudflare-operator | gateway-api-crds | kamaji |
-#   hermes-agent | isms-builder | claude-code-openai-wrapper | ankra-cloud
+#   cosi-controller | hermes-agent | isms-builder | claude-code-openai-wrapper |
+#   ankra-cloud
 #
 # The server-side install checks live in ci/dry-run.sh; this script needs no
 # cluster.
@@ -241,6 +242,21 @@ image_pin_check() {
   echo "the pinned digest still matches the registry"
 }
 
+# The objectstorage-sidecar ankra-cloud-cosi runs and the controller
+# cosi-controller installs have to come from one COSI release: each speaks the
+# objectstorage.k8s.io API of its own release, and the driver needs the
+# controller installed first.
+cosi_releases_agree() {
+  local controller_release sidecar_release
+  controller_release="$(yq -r '.appVersion' cosi-controller/Chart.yaml)"
+  sidecar_release="$(yq -r '.sidecar.image' ankra-cloud-cosi/values.yaml | sed -E 's#^.*/objectstorage-sidecar:([^@]+)(@.*)?$#\1#')"
+  echo "cosi-controller runs the COSI controller ${controller_release}; ankra-cloud-cosi runs objectstorage-sidecar ${sidecar_release}"
+  if [[ "${sidecar_release}" != "${controller_release}" ]]; then
+    echo "ankra-cloud-cosi's objectstorage-sidecar (${sidecar_release}) and cosi-controller's controller (${controller_release}) are different COSI releases; move them together" >&2
+    exit 1
+  fi
+}
+
 cloud_driver_gate() {
   local chart="$1"
   shift
@@ -453,6 +469,98 @@ CHECK
       --set api.existingSecret=ci-placeholder --set bucketClass.zone=fsn1 --set bucketAccessClass.enabled=true \
       > "${rendered}/ankra-cloud-cosi-classes.yaml"
     kubeconform_strict "${rendered}/ankra-cloud-csi-ha.yaml" "${rendered}/ankra-cloud-cosi-classes.yaml"
+
+    section "ankra-cloud-cosi's sidecar and cosi-controller's controller are one COSI release"
+    cosi_releases_agree
+    ;;
+
+  cosi-controller)
+    chart=cosi-controller
+    section "helm lint --strict ${chart}"
+    helm lint --strict "${chart}"
+    unittest_if_present "${chart}"
+
+    section "the vendored chart matches upstream kubernetes-sigs/container-object-storage-interface at its appVersion tag"
+    tag="$(yq -r '.appVersion' "${chart}/Chart.yaml")"
+    version="$(yq -r '.version' "${chart}/Chart.yaml")"
+    if [[ "${tag}" != "v${version}" ]]; then
+      echo "Chart.yaml version ${version} does not match appVersion ${tag}" >&2
+      exit 1
+    fi
+    if [[ "$(yq -r '.image.tag' "${chart}/values.yaml")" != "${tag}" ]]; then
+      echo "values.yaml image.tag is not pinned to ${tag}" >&2
+      exit 1
+    fi
+    image="$(yq -r '.image.repository' "${chart}/values.yaml")"
+    digest="$(yq -r '.image.digest // ""' "${chart}/values.yaml")"
+    if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      echo "values.yaml image.digest is not a sha256 digest: '${digest}'" >&2
+      exit 1
+    fi
+    # Re-vendoring at the tag rewrites the CRDs, the RBAC rules and the pinned
+    # digest; any difference is drift from upstream or a moved image tag.
+    checkout="$(private_checkout)"
+    bash "${checkout}/scripts/sync-cosi-controller.sh" "${tag}"
+    if [[ -n "$(git -C "${checkout}" status --porcelain -- "${chart}")" ]]; then
+      echo "${chart} differs from what scripts/sync-cosi-controller.sh ${tag} vendors" >&2
+      git -C "${checkout}" status --porcelain -- "${chart}"
+      git -C "${checkout}" --no-pager diff -- "${chart}"
+      exit 1
+    fi
+
+    section "helm template ${chart} (defaults and every toggle)"
+    helm template ci "${chart}" --namespace container-object-storage-system > "${rendered}/${chart}-defaults.yaml"
+    helm template ci "${chart}" --namespace container-object-storage-system \
+      --set replicas=2 --set verbosity=5 --set priorityClassName=system-cluster-critical \
+      --set 'imagePullSecrets[0].name=ci-pull' --set 'nodeSelector.kubernetes\.io/os=linux' \
+      --set image.digest= \
+      > "${rendered}/${chart}-full.yaml"
+
+    section "kubeconform ${chart}"
+    kubeconform_strict "${rendered}/${chart}"-*.yaml
+
+    section "every CRD is kept on uninstall and serves objectstorage.k8s.io/v1alpha1, and the controller runs the pinned image"
+    yq -o=json -I=0 '.' "${rendered}/${chart}-defaults.yaml" > "${rendered}/${chart}.jsonl"
+    yq -r '.annotations["artifacthub.io/crds"]' "${chart}/Chart.yaml" | yq -o=json -I=0 '[.[].name]' > "${rendered}/${chart}-annotated-crds.json"
+    crd_files="$(find "${chart}/templates" -name 'objectstorage.k8s.io_*.yaml' | wc -l | tr -d ' ')"
+    python3 - "${rendered}/${chart}.jsonl" "${rendered}/${chart}-annotated-crds.json" "${crd_files}" "${image}:${tag}@${digest}" << 'CHECK'
+import json
+import sys
+
+path, annotated_path, expected, image = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+objects = [json.loads(line) for line in open(path, encoding="utf-8") if line.strip() not in ("", "null")]
+crds = [item for item in objects if item["kind"] == "CustomResourceDefinition"]
+if expected == 0 or len(crds) != expected:
+    raise SystemExit(f"expected {expected} CRDs (one per vendored CRD file), rendered {len(crds)}")
+names = sorted(item["metadata"]["name"] for item in crds)
+annotated = sorted(json.load(open(annotated_path, encoding="utf-8")))
+if names != annotated:
+    raise SystemExit(f"the artifacthub.io/crds annotation lists {annotated}, the chart renders {names}")
+for item in crds:
+    annotations = item["metadata"].get("annotations") or {}
+    name = item["metadata"]["name"]
+    if annotations.get("helm.sh/resource-policy") != "keep":
+        raise SystemExit(f"{name} is not kept on uninstall")
+    if not annotations.get("api-approved.kubernetes.io"):
+        raise SystemExit(f"{name} has no api-approved.kubernetes.io annotation; the apiserver refuses it in a k8s.io group")
+    served = [(version["name"], version["served"], version["storage"]) for version in item["spec"]["versions"]]
+    if served != [("v1alpha1", True, True)]:
+        raise SystemExit(f"{name} serves {served}, not objectstorage.k8s.io/v1alpha1 alone")
+images = sorted(
+    {
+        container["image"]
+        for item in objects
+        if item["kind"] == "Deployment"
+        for container in item["spec"]["template"]["spec"]["containers"]
+    }
+)
+if images != [image]:
+    raise SystemExit(f"the chart runs {images}, not {image}")
+print(f"{len(objects)} objects, {len(crds)} CRDs serving objectstorage.k8s.io/v1alpha1, all kept on uninstall; runs {image}")
+CHECK
+
+    section "ankra-cloud-cosi's sidecar and this controller are one COSI release"
+    cosi_releases_agree
     ;;
 
   hermes-agent)

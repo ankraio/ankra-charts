@@ -1,0 +1,86 @@
+apiVersion: v2
+name: cosi-controller
+description: The Kubernetes Container Object Storage Interface (COSI) controller and its CRDs (BucketClass, BucketClaim, Bucket, BucketAccessClass, BucketAccess, API objectstorage.k8s.io/v1alpha1), vendored from the upstream release. Install it before a COSI driver such as ankra-cloud-cosi. The CRDs are kept on uninstall.
+type: application
+version: 0.2.2
+appVersion: "v0.2.2"
+kubeVersion: ">=1.27.0-0"
+icon: https://ankra.io/images/apple-touch-icon.png
+
+home: https://github.com/ankraio/ankra-charts/tree/main/cosi-controller
+sources:
+  - https://github.com/ankraio/ankra-charts/tree/main/cosi-controller
+  - https://github.com/kubernetes-sigs/container-object-storage-interface
+
+keywords:
+  - cosi
+  - object-storage
+  - s3
+  - buckets
+  - crds
+  - kubernetes
+
+maintainers:
+  - name: Ankra AB
+    email: admin@ankra.io
+    url: https://ankra.io
+
+annotations:
+  category: Storage
+  licenses: Apache-2.0
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/category: storage
+  artifacthub.io/prerelease: "false"
+  artifacthub.io/operator: "false"
+  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/maintainers: |
+    - name: Ankra AB
+      email: admin@ankra.io
+  artifacthub.io/links: |
+    - name: Source
+      url: https://github.com/ankraio/ankra-charts
+    - name: Helm repo (helm repo add)
+      url: https://ankraio.github.io/ankra-charts
+    - name: Upstream project
+      url: https://github.com/kubernetes-sigs/container-object-storage-interface
+    - name: Chart (OCI)
+      url: oci://ghcr.io/ankraio/ankra-charts/cosi-controller
+  artifacthub.io/images: |
+    - name: objectstorage-controller
+      image: registry.k8s.io/sig-storage/objectstorage-controller:v0.2.2@sha256:1a403232505f78038737f3ffee2da053138a3acb7e225ff81c35980029fad162
+      platforms:
+        - linux/amd64
+        - linux/arm64
+  artifacthub.io/crds: |
+    - kind: BucketClass
+      version: v1alpha1
+      name: bucketclasses.objectstorage.k8s.io
+      displayName: BucketClass
+      description: Which COSI driver creates a BucketClaim's bucket, with what parameters, and whether deleting the claim deletes the bucket.
+    - kind: BucketClaim
+      version: v1alpha1
+      name: bucketclaims.objectstorage.k8s.io
+      displayName: BucketClaim
+      description: A namespaced request for a bucket of a BucketClass.
+    - kind: Bucket
+      version: v1alpha1
+      name: buckets.objectstorage.k8s.io
+      displayName: Bucket
+      description: The cluster-scoped record of a bucket in the object store.
+    - kind: BucketAccessClass
+      version: v1alpha1
+      name: bucketaccessclasses.objectstorage.k8s.io
+      displayName: BucketAccessClass
+      description: Which COSI driver grants access to a bucket, and how (authenticationType Key or IAM).
+    - kind: BucketAccess
+      version: v1alpha1
+      name: bucketaccesses.objectstorage.k8s.io
+      displayName: BucketAccess
+      description: A request for access to a claimed bucket; the driver writes the endpoint and credentials into a Secret.
+  artifacthub.io/changes: |
+    - kind: added
+      description: The COSI controller v0.2.2 (the promoted release image on registry.k8s.io, pinned by digest) and its five objectstorage.k8s.io/v1alpha1 CRDs, vendored from the upstream release by scripts/sync-cosi-controller.sh. It matches the objectstorage-sidecar v0.2.2 that ankra-cloud-cosi runs.
+    - kind: security
+      description: The controller runs non-root with a read-only root file system, no capabilities and the RuntimeDefault seccomp profile, with requests and a memory limit; upstream's manifest sets none of these.
+    - kind: added
+      description: The CRDs carry helm.sh/resource-policy keep, so uninstalling the release never deletes a BucketClaim, Bucket or BucketAccess.

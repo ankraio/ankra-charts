@@ -23,7 +23,7 @@ image:
 imagePullSecrets: []
 
 # The COSI provisioner sidecar, pinned by tag and digest. It must match the COSI CRDs and controller installed in the
-# cluster (v0.2.2, API objectstorage.k8s.io/v1alpha1).
+# cluster (v0.2.2, API objectstorage.k8s.io/v1alpha1): the cosi-controller chart 0.2.2 installs them.
 sidecar:
   # @param sidecar.image The objectstorage provisioner sidecar.
   image: registry.k8s.io/sig-storage/objectstorage-sidecar:v0.2.2@sha256:c7166a73a303c43c8c1dca3e81aacf2fa85e98b46bcab0b64249cde19fa67979

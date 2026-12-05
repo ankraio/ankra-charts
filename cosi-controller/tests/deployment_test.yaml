@@ -1,0 +1,86 @@
+suite: controller Deployment
+templates:
+  - templates/deployment.yaml
+release:
+  name: cosi-controller
+  namespace: container-object-storage-system
+tests:
+  - it: pins the upstream release image by tag and digest and pulls it IfNotPresent
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^registry\\.k8s\\.io/sig-storage/objectstorage-controller:v[0-9]+\\.[0-9]+\\.[0-9]+@sha256:[a-f0-9]{64}$"
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: IfNotPresent
+
+  - it: falls back to the tag alone when the digest is cleared
+    set:
+      image.digest: ""
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^registry\\.k8s\\.io/sig-storage/objectstorage-controller:v[0-9]+\\.[0-9]+\\.[0-9]+$"
+
+  - it: keeps upstream's name and runs in the release namespace
+    asserts:
+      - equal:
+          path: metadata.name
+          value: container-object-storage-controller
+      - equal:
+          path: metadata.namespace
+          value: container-object-storage-system
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: container-object-storage-controller-sa
+
+  - it: runs as non-root with a read-only root file system and no capabilities
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+  - it: gives the controller requests and a memory limit
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].resources.requests.cpu
+      - exists:
+          path: spec.template.spec.containers[0].resources.requests.memory
+      - exists:
+          path: spec.template.spec.containers[0].resources.limits.memory
+
+  - it: passes only the verbosity, and the Lease namespace
+    set:
+      verbosity: 5
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - --v=5
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAMESPACE
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace
+
+  - it: rolls out without a gap
+    asserts:
+      - equal:
+          path: spec.strategy.rollingUpdate
+          value:
+            maxUnavailable: 0
+            maxSurge: 1

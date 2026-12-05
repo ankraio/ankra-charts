@@ -10,6 +10,25 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-05
+
+### Changed
+
+- The README, the chart description and the install notes say to install the
+  `cosi-controller` chart from this repository first: the COSI controller and
+  CRDs v0.2.2, the release the pinned `objectstorage-sidecar` speaks. Before,
+  the README applied a kustomization by hand. What the chart renders is
+  unchanged.
+
+Made in this repository only: the source chart in `ankraio/ankra-cloud-csi`
+carries the same change in its next release.
+
+### Upgrading
+
+- Nothing to do: no rendered resource changes. A cluster whose COSI controller
+  was applied by hand keeps it; `cosi-controller`'s README says how to move it
+  to the chart.
+
 ## [0.3.0] - 2026-12-05
 
 ### Security
