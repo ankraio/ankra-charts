@@ -2,8 +2,8 @@ apiVersion: v2
 name: ankra-cloud-cosi
 description: COSI driver cosi.ankra.cloud for Ankra Cloud object storage (S3 buckets from BucketClaims, keys from BucketAccesses). Install the cosi-controller chart (the COSI controller and CRDs) first.
 type: application
-version: 0.3.1
-appVersion: "v0.2.0"
+version: 0.3.2
+appVersion: "v0.2.1"
 kubeVersion: ">=1.27.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 home: https://github.com/ankraio/ankra-cloud-csi
@@ -27,7 +27,7 @@ annotations:
   artifacthub.io/category: storage
   artifacthub.io/prerelease: "true"
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/maintainers: |
     - name: Ankra AB
       email: admin@ankra.io
@@ -40,12 +40,14 @@ annotations:
       url: https://github.com/kubernetes-sigs/container-object-storage-interface
   artifacthub.io/images: |
     - name: ankra-cloud-cosi
-      image: share.ankra.cloud/library/ankra-cloud-cosi:v0.2.0
+      image: share.ankra.cloud/library/ankra-cloud-cosi:v0.2.1
       platforms:
         - linux/amd64
         - linux/arm64
     - name: objectstorage-sidecar
       image: registry.k8s.io/sig-storage/objectstorage-sidecar:v0.2.2@sha256:c7166a73a303c43c8c1dca3e81aacf2fa85e98b46bcab0b64249cde19fa67979
   artifacthub.io/changes: |
+    - kind: security
+      description: "A key the driver made for a BucketAccess is revoked when the BucketAccess goes, also when it was deleted while its key was being granted or when the revoke arrives without the key's id. Keys are named after the BucketAccess and the cluster, a grant that is retried gets the same key, and every 10 minutes the driver revokes the keys of this cluster whose BucketAccess is gone. Before, such a key kept working and counted against the zone's 500 keys."
     - kind: changed
-      description: "The README, the chart description and the install notes say to install the cosi-controller chart from this repository first: the COSI controller and CRDs v0.2.2, the release the pinned objectstorage-sidecar speaks. What the chart renders is unchanged."
+      description: "The README, the chart description and the install notes say to install the cosi-controller chart from https://ankraio.github.io/ankra-charts first: the COSI controller and CRDs v0.2.2, the release the pinned objectstorage-sidecar speaks."

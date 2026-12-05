@@ -10,6 +10,32 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-05
+
+### Security
+
+- Driver v0.2.1: a key the driver made for a BucketAccess is revoked when the
+  BucketAccess goes, also when it was deleted while its key was being granted
+  (the COSI v0.2.2 sidecar never asks to revoke it then) or when the revoke
+  arrives without the key's id. Keys are named after the BucketAccess and the
+  installation, a retried grant gets the same key, and every 10 minutes the
+  driver revokes this installation's keys whose BucketAccess is gone. Before,
+  such a key kept opening its bucket and counted against the zone's 500 keys.
+
+### Changed
+
+- The source chart in `ankraio/ankra-cloud-csi` now carries 0.3.1's text
+  (install `cosi-controller` first), so this copy no longer differs from it
+  except for this changelog and the README.
+
+### Upgrading
+
+- `helm upgrade` to 0.3.2. Keys the 0.3.0 and 0.3.1 driver (v0.2.0) left behind
+  for a BucketAccess that is already gone carry no installation tag, so the
+  driver cannot tell whose they are and leaves them: list the zone's keys
+  (`GET /v1/object-storage/{zone}/bucket-keys`) and revoke any named
+  `ba-<uid>` whose BucketAccess no longer exists.
+
 ## [0.3.1] - 2026-12-05
 
 ### Changed
