@@ -69,13 +69,10 @@ bucketClass:
 # A BucketAccessClass handing out keys (authenticationType Key, the only one the driver supports). Rendered when
 # enabled and the cluster serves objectstorage.k8s.io/v1alpha1.
 #
-# Off by default. The Ankra Cloud API has one S3 key per account and zone, so every BucketAccess of this class gets
-# that one key, and it opens every bucket of the account in the zone: buckets of other BucketClaims, buckets created
-# outside Kubernetes, backup buckets. Anyone who may create a BucketAccess in any namespace can then read and write all
-# of them. Turn it on only where that is acceptable, and allow creating BucketAccesses (objectstorage.k8s.io,
-# bucketaccesses, verb create) only to the people and workloads that may hold the account's key; see the README.
+# Every BucketAccess gets an S3 key of its own that reads and writes its bucket and nothing else, and deleting the
+# BucketAccess revokes it. A zone on the single-node S3 server has no such keys, so a BucketAccess there is refused.
 bucketAccessClass:
   # @param bucketAccessClass.enabled Render the BucketAccessClass.
-  enabled: false
+  enabled: true
   # @param bucketAccessClass.name The BucketAccessClass name.
   name: ankra-objects-key
