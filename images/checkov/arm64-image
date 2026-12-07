@@ -12,4 +12,8 @@
 # still present (CVE-2026-123158, no Debian fix; checkov never runs ssh). Move
 # this pin with the Dockerfile's base, or drop the file once the CI fleet can
 # build arm64.
-docker.io/bridgecrew/checkov@sha256:7890a1d2d36860ed004c928fc24c77418c11d6d0b22bf60f8f968495cf8ec860
+#
+# Read through mirror.gcr.io, Google's Docker Hub mirror: the digest names the
+# same bytes, and the CI fleet's shared egress hits Docker Hub's anonymous pull
+# limit (main runs #430 and #431 failed on TOOMANYREQUESTS, 2026-12-07).
+mirror.gcr.io/bridgecrew/checkov@sha256:7890a1d2d36860ed004c928fc24c77418c11d6d0b22bf60f8f968495cf8ec860
