@@ -12,12 +12,7 @@
 # it. Upstream bundles helm 3.22.1 (go1.26.9, golang.org/x/net 0.60.0:
 # CVE-2026-78661, CVE-2026-111943), the newest 3.x. helm 4.3.2 is built with
 # go1.27.4 and x/net 0.62.0, and checkov 3.4.5's helm framework accepts v3 and
-# v4. The sha256 of each architecture's archive is the one get.helm.sh and the
-# GitHub release both publish.
-#
-# The image is built for linux/amd64 and linux/arm64, as the upstream index it
-# replaces in CheckovImage is (3.4.5-ankra.5, ankra-w263pr.2): a single-platform
-# pin would leave the scan step unable to start on an arm64 CI node.
+# v4. The sha256 is the one get.helm.sh and the GitHub release both publish.
 #
 # Checkov renders every kustomization with kustomize, too. Upstream bundles
 # kustomize 5.8.3, the newest release, built with go1.27.1 (CVE-2026-111943,
@@ -25,8 +20,7 @@
 # the same v5.8.3 module, through the Go module proxy and checksum database,
 # on go1.27.4.
 ARG HELM_VERSION=v4.3.2
-ARG HELM_SHA256_AMD64=d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
-ARG HELM_SHA256_ARM64=df31cb61680ef728f82c770e5280dd565617bee6b039d37e85c677288be4bbb0
+ARG HELM_SHA256=d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
 ARG KUSTOMIZE_VERSION=v5.8.3
 
 FROM golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS kustomize
@@ -37,30 +31,22 @@ RUN CGO_ENABLED=0 GOBIN=/out go install -trimpath -ldflags='-s -w' \
         "sigs.k8s.io/kustomize/kustomize/v5@${KUSTOMIZE_VERSION}" \
     && /out/kustomize version | grep -qx "${KUSTOMIZE_VERSION}"
 
-FROM golang:1.27.4@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS helm
+FROM bridgecrew/checkov:3.4.5@sha256:122602cf32cc72286155d39f1f234b7b594818f7b8d7fdf490701620e521368b AS helm
 
 ARG HELM_VERSION
-ARG HELM_SHA256_AMD64
-ARG HELM_SHA256_ARM64
-ARG TARGETARCH
+ARG HELM_SHA256
 
-RUN case "${TARGETARCH}" in \
-        amd64) helm_sha256="${HELM_SHA256_AMD64}" ;; \
-        arm64) helm_sha256="${HELM_SHA256_ARM64}" ;; \
-        *) echo "no helm checksum for ${TARGETARCH}" >&2; exit 1 ;; \
-    esac \
-    && curl -fsSL -o /tmp/helm.tar.gz "https://get.helm.sh/helm-${HELM_VERSION}-linux-${TARGETARCH}.tar.gz" \
-    && echo "${helm_sha256}  /tmp/helm.tar.gz" | sha256sum -c - \
-    && tar -xzf /tmp/helm.tar.gz -C /tmp "linux-${TARGETARCH}/helm" \
-    && mv "/tmp/linux-${TARGETARCH}/helm" /tmp/helm \
-    && /tmp/helm version --short | grep -q "^${HELM_VERSION}+"
+ADD --checksum=sha256:${HELM_SHA256} https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz /tmp/helm.tar.gz
+RUN echo "${HELM_SHA256}  /tmp/helm.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/helm.tar.gz -C /tmp linux-amd64/helm \
+    && /tmp/linux-amd64/helm version --short | grep -q "^${HELM_VERSION}+"
 
 FROM bridgecrew/checkov:3.4.5@sha256:122602cf32cc72286155d39f1f234b7b594818f7b8d7fdf490701620e521368b
 
 ARG HELM_VERSION
 ARG KUSTOMIZE_VERSION
 
-COPY --from=helm --chown=root:root --chmod=0755 /tmp/helm /usr/local/bin/helm
+COPY --from=helm --chown=root:root --chmod=0755 /tmp/linux-amd64/helm /usr/local/bin/helm
 COPY --from=kustomize --chown=root:root --chmod=0755 /out/kustomize /usr/bin/kustomize
 COPY requirements.txt /tmp/ankra-checkov-requirements.txt
 
