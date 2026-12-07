@@ -7,6 +7,10 @@
 #   SOURCE_IMAGE_REFERENCE  the publish stage's image_ref (<repository>:<tag>)
 #   SOURCE_IMAGE_DIGEST     the publish stage's image_digest
 #   PUBLIC_IMAGE            the target, <registry>/<project>/<repository>:<tag>
+#   ARM64_IMAGE_FILE        optional: a file whose one non-comment line is a
+#                           digest-pinned linux/arm64 image. The public tag is
+#                           then an index of the gated build (amd64) and that
+#                           image, for a fleet that cannot build arm64 itself.
 #
 # The source is read with the organisation_registry_login secret and the copy is
 # written with share_login (the organisation's connected registry
@@ -68,17 +72,58 @@ if existing_digest="$(crane digest "${public_image}" 2> /dev/null)"; then
   exit 0
 fi
 
-crane copy "${source_repository}@${source_digest}" "${public_image}"
-published_digest="$(crane digest "${public_image}")"
-[[ "${published_digest}" == "${source_digest}" ]] || {
-  echo "distribute-image: ${public_image} is ${published_digest}, not the gated ${source_digest}" >&2
-  exit 1
-}
+arm64_image=""
+if [[ -n "${ARM64_IMAGE_FILE:-}" ]]; then
+  arm64_image="$(grep -Ev '^[[:space:]]*(#|$)' "${ARM64_IMAGE_FILE}" | head -n 1 | tr -d '[:space:]')"
+  [[ "${arm64_image}" =~ @sha256:[a-f0-9]{64}$ ]] || {
+    echo "distribute-image: ${ARM64_IMAGE_FILE} names no digest-pinned image ('${arm64_image}')" >&2
+    exit 1
+  }
+fi
+
+if [[ -z "${arm64_image}" ]]; then
+  crane copy "${source_repository}@${source_digest}" "${public_image}"
+  published_digest="$(crane digest "${public_image}")"
+  [[ "${published_digest}" == "${source_digest}" ]] || {
+    echo "distribute-image: ${public_image} is ${published_digest}, not the gated ${source_digest}" >&2
+    exit 1
+  }
+else
+  # The gated build is one platform's manifest; nesting an index inside the
+  # public index would hide it from a node that resolves by platform.
+  crane manifest "${source_repository}@${source_digest}" | grep -q '"mediaType": *"application/vnd.oci.image.manifest.v1+json"\|"mediaType": *"application/vnd.docker.distribution.manifest.v2+json"' || {
+    echo "distribute-image: ${source_repository}@${source_digest} is not a single-platform manifest" >&2
+    exit 1
+  }
+  crane copy "${source_repository}@${source_digest}" "${public_repository}@${source_digest}"
+  crane index append \
+    --manifest "${public_repository}@${source_digest}" \
+    --manifest "${arm64_image}" \
+    --tag "${public_image}"
+  published_digest="$(crane digest "${public_image}")"
+  published_index="$(crane manifest "${public_image}")"
+  for child in "${source_digest}" "${arm64_image##*@}"; do
+    grep -q "${child}" <<< "${published_index}" || {
+      echo "distribute-image: ${public_image} (${published_digest}) does not list ${child}" >&2
+      exit 1
+    }
+  done
+  for platform in linux/amd64 linux/arm64; do
+    crane digest --platform "${platform}" "${public_image}" > /dev/null || {
+      echo "distribute-image: ${public_image} does not resolve for ${platform}" >&2
+      exit 1
+    }
+  done
+  [[ "$(crane digest --platform linux/amd64 "${public_image}")" == "${source_digest}" ]] || {
+    echo "distribute-image: ${public_image} does not serve the gated ${source_digest} to linux/amd64" >&2
+    exit 1
+  }
+fi
 
 # What a customer cluster sees: the image has to pull with no login at all.
-anonymous_digest="$(DOCKER_CONFIG="${CI_SCRATCH}/anonymous" crane digest "${public_repository}@${source_digest}")"
-[[ "${anonymous_digest}" == "${source_digest}" ]] || {
-  echo "distribute-image: ${public_repository} does not serve ${source_digest} without credentials" >&2
+anonymous_digest="$(DOCKER_CONFIG="${CI_SCRATCH}/anonymous" crane digest "${public_repository}@${published_digest}")"
+[[ "${anonymous_digest}" == "${published_digest}" ]] || {
+  echo "distribute-image: ${public_repository} does not serve ${published_digest} without credentials" >&2
   exit 1
 }
-echo "distribute-image: published ${public_image}@${source_digest}"
+echo "distribute-image: published ${public_image}@${published_digest}"

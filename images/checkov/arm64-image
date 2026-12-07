@@ -1,0 +1,15 @@
+# The arm64 half of share.ankra.cloud/library/checkov (ankra-w263pr.2).
+#
+# Ankra's CI fleet is amd64 only and reports no arm64 emulation, so Ankra
+# Pipelines cannot build images/checkov/Dockerfile for arm64. The amd64 build
+# (openssh-client purged, scanned and gated by .ankra/pipeline.yaml) is joined
+# by ci/distribute-image.sh with upstream's own arm64 image of the same checkov
+# release, so an arm64 CI node can still start the scan step.
+#
+# bridgecrew/checkov:3.4.5 linux/arm64, from index sha256:122602cf (the same
+# base the Dockerfile builds on). Read 2026-12-07 with dpkg-query: libbrotli1
+# 1.1.0-2+deb13u1 (CVE-2026-111497 fixed); openssh-client 1:10.0p1-7+deb13u4
+# still present (CVE-2026-123158, no Debian fix; checkov never runs ssh). Move
+# this pin with the Dockerfile's base, or drop the file once the CI fleet can
+# build arm64.
+docker.io/bridgecrew/checkov@sha256:7890a1d2d36860ed004c928fc24c77418c11d6d0b22bf60f8f968495cf8ec860
