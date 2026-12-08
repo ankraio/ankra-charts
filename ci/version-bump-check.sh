@@ -15,8 +15,9 @@
 # compare with and passes.
 #
 # A published image tag is immutable too: merged under the old tag, a change to
-# images/<name>/ is never published. Every file counts, as it does in the image
-# workflows.
+# images/<name>/ is never published. Every file counts except Markdown, which
+# no image build copies in (an image's README describes the published tag and
+# changes without a rebuild; distribute-image.sh never moves a tag that exists).
 #
 # Usage: ci/version-bump-check.sh [base ref, default origin/main]
 set -euo pipefail
@@ -108,7 +109,7 @@ done < <(bash scripts/discover-charts.sh .)
 
 for dockerfile in images/*/Dockerfile; do
   image="$(basename "$(dirname "${dockerfile}")")"
-  git diff --quiet "${merge_base}" HEAD -- "images/${image}/" && continue
+  git diff --quiet "${merge_base}" HEAD -- "images/${image}/" ':(exclude)*.md' && continue
   checked=$((checked + 1))
   if [[ "$(image_tag HEAD "${image}")" != "$(image_tag "${base_ref}" "${image}")" ]]; then
     echo "images/${image}: new tag"
