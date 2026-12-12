@@ -81,6 +81,28 @@ endpoint list is forwarded as received. The Ankra platform sets these on
 IPv6-only Ankra Cloud clusters so their ingress hosts are published as
 proxied records (relay A and AAAA, TLS and WAF at the relay).
 
+## When the provider does not answer (v0.3.0)
+
+external-dns retries a webhook call that answers 5xx on its next pass, but it
+exits when a call gets no answer before its own client timeout (15 seconds by
+default). On the way back up it negotiates (`GET /`) first and exits again
+after five tries, so a provider that is away for a few minutes used to put
+every external-dns that uses it into a crash loop. The proxy prevents both:
+
+- **One upstream call may take 12 seconds**, reading the answer included. After
+  that the proxy answers `504`; a connection or DNS failure answers `502`.
+  external-dns logs a soft error and tries again on its next pass.
+- **The last successful negotiation is repeated** when `GET /` gets no answer
+  or a 5xx, so an external-dns that restarts during the outage comes up. It is
+  kept in memory, so a new pod still needs the provider once. A 4xx is never
+  covered up: it says the URL or the credential is wrong.
+
+`/records` and `/adjustendpoints` are never answered from memory. Nothing is
+published while the provider is away, and every failed call is logged as a
+warning. The limit has to stay below external-dns's client timeout, so do not
+lower `--webhook-provider-read-timeout` plus `--webhook-provider-write-timeout`
+to 12 seconds or less.
+
 ## Example sidecar
 
 ```yaml

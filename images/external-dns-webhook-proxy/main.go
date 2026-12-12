@@ -168,8 +168,12 @@ func requireLoopback(listenAddress string) error {
 // provider-specific properties to the endpoints of every adjustendpoints call
 // before it is forwarded.
 func newProxy(upstream *url.URL, logger *slog.Logger, redactor redactor, defaults *adjustDefaults) http.Handler {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.ResponseHeaderTimeout = 60 * time.Second
+	return newProxyWithTimeout(upstream, logger, redactor, defaults, upstreamTimeout)
+}
+
+// newProxyWithTimeout is newProxy with the time limit of one upstream call
+// spelled out.
+func newProxyWithTimeout(upstream *url.URL, logger *slog.Logger, redactor redactor, defaults *adjustDefaults, timeout time.Duration) http.Handler {
 	reverseProxy := &httputil.ReverseProxy{
 		Rewrite: func(proxyRequest *httputil.ProxyRequest) {
 			outgoing := proxyRequest.Out
@@ -184,7 +188,13 @@ func newProxy(upstream *url.URL, logger *slog.Logger, redactor redactor, default
 				outgoing.SetBasicAuth(upstream.User.Username(), password)
 			}
 		},
-		Transport: transport,
+		Transport: &outageTransport{
+			next:     http.DefaultTransport.(*http.Transport).Clone(),
+			upstream: upstream,
+			timeout:  timeout,
+			logger:   logger,
+			redactor: redactor,
+		},
 		ModifyResponse: func(response *http.Response) error {
 			rewriteLocation(response, upstream)
 			return nil
@@ -196,6 +206,10 @@ func newProxy(upstream *url.URL, logger *slog.Logger, redactor redactor, default
 			logger.Warn("upstream webhook request failed",
 				"method", request.Method, "path", redactor.redact(localPath(upstream, request.URL.Path)),
 				"error", redactor.redact(describeError(proxyError)))
+			if errors.Is(proxyError, errUpstreamTimeout) {
+				writer.WriteHeader(http.StatusGatewayTimeout)
+				return
+			}
 			writer.WriteHeader(http.StatusBadGateway)
 		},
 		ErrorLog: log.New(redactingWriter{target: os.Stderr, redactor: redactor}, "", 0),
