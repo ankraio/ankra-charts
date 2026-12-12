@@ -4,16 +4,16 @@
 # Mirror the image first, keeping the digest:
 #
 #   crane copy \
-#     docker.io/nousresearch/hermes-agent:v0.23.6 \
-#     harbor.internal/mirror/hermes-agent:v0.23.6
+#     docker.io/nousresearch/hermes-agent:v1.0.2 \
+#     harbor.internal/mirror/hermes-agent:v1.0.2
 #
 # then re-resolve the digest in the mirror and set it below.
 
 image:
   registry: harbor.internal
   repository: mirror/hermes-agent
-  tag: v0.23.6
-  digest: sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+  tag: v1.0.2
+  digest: sha256:08cb9e4a747055943ab6e7d9c3940c1a622cd032e7bf2f0c63cf9afcb080158a
   pullPolicy: IfNotPresent
 
 imagePullSecrets:
