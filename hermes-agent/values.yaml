@@ -42,8 +42,8 @@ image:
   registry: docker.io
   repository: nousresearch/hermes-agent
   # Tag is documentation; digest is what is pulled. Keep both in step.
-  tag: v0.23.6
-  digest: sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+  tag: v1.0.7
+  digest: sha256:23c880e74ba785f7a6a39455a712bf2a1d4c798d63aa29034919a1464383c68f
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
@@ -351,7 +351,7 @@ browser:
       # Tag is documentation; digest is what is pulled. Keep both in step.
       # The daily upstream sync re-pins it when `stable` moves.
       tag: stable
-      digest: sha256:61b560cea3966a0a935563cc1c4a17b92541bde7b75901301aef75576644d496
+      digest: sha256:4e0b5aa7371da0f37d5aec4287254ee074753ad220a25206332a11459ae2e0b0
       pullPolicy: IfNotPresent
     # Loopback only. The pod shares a network namespace, so the agent reaches
     # the debugger while the cluster cannot.
