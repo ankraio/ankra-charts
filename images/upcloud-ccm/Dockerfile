@@ -46,7 +46,7 @@
 # CVEs, and a pinned patch makes a toolchain fix a reviewable diff here rather
 # than whatever the floating tag happened to resolve to on the day of the
 # build. Both base images are multi-arch index digests.
-FROM --platform=$BUILDPLATFORM golang:1.26.11-alpine3.24@sha256:ecb67f987aa1a57794c91d19ade7ae0209f2f0f5496aaef9e6ae85ddf92d02ab AS build
+FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS build
 
 ARG TARGETOS
 ARG TARGETARCH
@@ -130,7 +130,7 @@ RUN cd /upstream \
        -o /out/cloud-controller-manager \
        github.com/UpCloudLtd/upcloud-cloud-controller-manager/cmd/upcloud-cloud-controller-manager
 
-FROM alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 ARG UPSTREAM_COMMIT=d04f4e864875bf649128f7113f6d075e3f79be81
 LABEL org.opencontainers.image.title="upcloud-cloud-controller-manager" \
