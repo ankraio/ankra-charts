@@ -13,7 +13,7 @@ driver image tag it installs.
 ## [0.5.0-rc.3] - 2026-12-26
 
 A pre-release like 0.5.0-rc.1 below: install it by its exact version.
-0.5.0-rc.2 was published to the OCI registry only and is contained in it.
+0.5.0-rc.2 was published only to `share.ankra.cloud` and is contained in it.
 
 ### Fixed
 
@@ -23,7 +23,7 @@ A pre-release like 0.5.0-rc.1 below: install it by its exact version.
   it only from a node of its own cluster that reports the volume neither
   attached nor in use, and only when no second PersistentVolume names it.
   Source: ankraio/ankra-cloud-csi#26.
-- A stall of the Kubernetes API server or etcd of 10 to 30 seconds no longer
+- A stall of the Kubernetes API server or etcd of 10 to 25 seconds no longer
   restarts the four controller sidecars. They hold their leader leases for
   45 s and try to renew them for 30 s, instead of 15 s and 10 s.
   Source: ankraio/ankra-cloud-csi#25.
@@ -41,8 +41,10 @@ A pre-release like 0.5.0-rc.1 below: install it by its exact version.
 
 ### Upgrading
 
-- The controller and the node DaemonSet roll once. After a crash or an upgrade
-  the next sidecar waits up to about 45 s for the old lease, before about 15 s.
+- The controller and the node DaemonSet roll once. In this upgrade the new
+  sidecars wait up to about 15 s for the old leases, as before. After it, a new
+  controller pod (a later upgrade, a drain, a lost node) waits up to about 45 s.
+  A sidecar that restarts in the same pod takes its lease back at once.
 - With `helm upgrade --reuse-values`, Helm keeps the old chart's values, which
   have no `controller.leaderElection`, and stops with a `nil pointer` error. Use
   `--reset-then-reuse-values` instead.

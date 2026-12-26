@@ -92,7 +92,7 @@ is retried. See the [source README](https://github.com/ankraio/ankra-cloud-csi#s
 | `controller.operationTimeout` | `5m` | How long one CSI call waits for an API operation. |
 | `controller.sidecarTimeout` | `6m` | The sidecars' per-call timeout; above `operationTimeout` so the driver answers first. |
 | `controller.apiRequestsPerMinute` | `0` | The driver's budget of Ankra Cloud API requests a minute; `0` spends 80% of the limit the API reports for the token. |
-| `controller.leaderElection.leaseDuration`, `.renewDeadline`, `.retryPeriod` | `45s`, `30s`, `5s` | How long a sidecar holds its leader lease, and how long it tries to renew it before it exits. |
+| `controller.leaderElection.leaseDuration`, `.renewDeadline`, `.retryPeriod` | `45s`, `30s`, `5s` | How long a sidecar holds its leader lease, how long it tries to renew it before it exits, and the pause between two attempts. |
 | `controller.attacherWorkers` | `50` | How many attaches and detaches external-attacher runs at once. |
 | `controller.resources`, `.nodeSelector`, `.tolerations`, `.affinity`, `.priorityClassName` | see `values.yaml` | Scheduling of the controller. |
 | `capacity.enabled` | `true` | Storage capacity tracking: the CSIDriver's `storageCapacity` and external-provisioner's `--enable-capacity`. |
