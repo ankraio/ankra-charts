@@ -41,9 +41,14 @@ A pre-release like 0.5.0-rc.1 below: install it by its exact version.
 
 ### Upgrading
 
-- From 0.5.0-rc.1: nothing to do. The controller and the node DaemonSet roll
-  once. After a crash or an upgrade the next sidecar waits up to 45 s for the
-  old lease, before up to 15 s.
+- The controller and the node DaemonSet roll once. After a crash or an upgrade
+  the next sidecar waits up to about 45 s for the old lease, before about 15 s.
+- With `helm upgrade --reuse-values`, Helm keeps the old chart's values, which
+  have no `controller.leaderElection`, and stops with a `nil pointer` error. Use
+  `--reset-then-reuse-values` instead.
+- If you change only one or two of the three times, keep the lease longer than
+  the renew deadline, and that longer than 1.2 times the retry period, or the
+  sidecars do not start.
 - From 0.4.0 or older: read the notes of 0.5.0-rc.1 first.
 
 ## [0.5.0-rc.1] - 2026-11-30
