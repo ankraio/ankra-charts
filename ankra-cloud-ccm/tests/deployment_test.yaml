@@ -27,6 +27,24 @@ tests:
               drop:
                 - ALL
 
+  - it: holds a leader lease that outlives a short stall of the API server
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --leader-elect-lease-duration=45s
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --leader-elect-renew-deadline=30s
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --leader-elect-retry-period=5s
+
+  - it: refuses a lease timing that is no duration
+    set:
+      leaderElection.renewDeadline: "30"
+    asserts:
+      - failedTemplate: {}
+
   - it: does not run the controllers with per-controller ServiceAccount credentials
     asserts:
       - notContains:

@@ -12,6 +12,18 @@ imagePullSecrets: []
 # @param replicas Two or more run as a leader-elected standby pair.
 replicas: 1
 
+# How the controller holds its leader lease. A controller that cannot renew its lease for renewDeadline exits and starts
+# again. The default of Kubernetes controllers is 10s, which a short stall of the API server or etcd passes.
+leaderElection:
+  # @param leaderElection.leaseDuration How long a standby or a restarted controller waits before it takes over a lease
+  # nobody renews. Must be longer than renewDeadline.
+  leaseDuration: "45s"
+  # @param leaderElection.renewDeadline How long the controller keeps trying to renew its lease before it exits. Must be
+  # longer than 1.2 times retryPeriod.
+  renewDeadline: "30s"
+  # @param leaderElection.retryPeriod The pause between two attempts.
+  retryPeriod: "5s"
+
 # @param clusterName Written on every load balancer as the ccm.ankra.cloud/cluster label; unique per account.
 clusterName: kubernetes
 

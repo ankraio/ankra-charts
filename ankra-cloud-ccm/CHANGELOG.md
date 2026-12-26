@@ -10,6 +10,26 @@ controller image tag it installs.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-26
+
+### Fixed
+
+- A stall of the Kubernetes API server or etcd of 10 to 30 seconds no longer
+  restarts the controller. It holds its leader lease for 45 s and tries to
+  renew it for 30 s, instead of 15 s and 10 s.
+  Source: ankraio/ankra-cloud-ccm#14.
+
+### Added
+
+- `leaderElection.leaseDuration`, `leaderElection.renewDeadline` and
+  `leaderElection.retryPeriod` set those times.
+
+### Upgrading
+
+- Nothing to do for a release on the defaults. After a crash the next
+  controller waits up to 45 s for the old lease, before up to 15 s. A
+  `--leader-elect-*` duration in `extraArgs` still wins over these values.
+
 ## [0.1.2] - 2026-11-30
 
 ### Security

@@ -2,7 +2,7 @@ apiVersion: v2
 name: ankra-cloud-ccm
 description: Kubernetes cloud controller manager for Ankra Cloud (node initialisation and Services of type LoadBalancer).
 type: application
-version: 0.1.2
+version: 0.1.3
 appVersion: "v0.1.1"
 kubeVersion: ">=1.29.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
@@ -26,7 +26,7 @@ annotations:
   artifacthub.io/category: networking
   artifacthub.io/prerelease: "false"
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "true"
+  artifacthub.io/containsSecurityUpdates: "false"
   artifacthub.io/maintainers: |
     - name: Ankra AB
       email: admin@ankra.io
@@ -46,7 +46,5 @@ annotations:
         - linux/amd64
         - linux/arm64
   artifacthub.io/changes: |
-    - kind: security
-      description: "The ClusterRole no longer grants serviceaccounts create/get or serviceaccounts/token create. The controller never used them (it runs without --use-service-account-credentials), and they let it mint a token for any ServiceAccount. extraArgs that turn --use-service-account-credentials on are refused."
-    - kind: added
-      description: "values.schema.json types every value the chart reads; unknown keys are still accepted."
+    - kind: fixed
+      description: "A stall of the Kubernetes API server or etcd of 10 to 30 seconds no longer restarts the controller: it holds its leader lease for 45s and tries to renew it for 30s (leaderElection), instead of 15s and 10s."
