@@ -10,6 +10,49 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.5.0-rc.3] - 2026-12-26
+
+A pre-release like 0.5.0-rc.1 below: install it by its exact version.
+0.5.0-rc.2 was published only to `share.ankra.cloud` and is contained in it.
+
+### Fixed
+
+- Driver v0.3.5: a volume that Ankra Cloud still calls attached after
+  Kubernetes detached it is detached and deleted. Its delete was refused for
+  good before, and its PersistentVolume stayed `Released`. The driver detaches
+  it only from a node of its own cluster that reports the volume neither
+  attached nor in use, and only when no second PersistentVolume names it.
+  Source: ankraio/ankra-cloud-csi#26.
+- A stall of the Kubernetes API server or etcd of 10 to 25 seconds no longer
+  restarts the four controller sidecars. They hold their leader leases for
+  45 s and try to renew them for 30 s, instead of 15 s and 10 s.
+  Source: ankraio/ankra-cloud-csi#25.
+
+### Security
+
+- Driver v0.3.5 has `golang.org/x/net` and `golang.org/x/text` with the current
+  security fixes. Source: ankraio/ankra-cloud-csi#24.
+
+### Added
+
+- `controller.leaderElection.leaseDuration`,
+  `controller.leaderElection.renewDeadline` and
+  `controller.leaderElection.retryPeriod` set those times.
+
+### Upgrading
+
+- The controller and the node DaemonSet roll once. In this upgrade the new
+  sidecars wait up to about 15 s for the old leases, as before. After it, a new
+  controller pod (a later upgrade, a drain, a lost node) waits up to about 45 s.
+  A sidecar that restarts in the same pod takes its lease back at once.
+- With `helm upgrade --reuse-values`, Helm keeps the old chart's values, which
+  have no `controller.leaderElection`, and stops with a `nil pointer` error. Use
+  `--reset-then-reuse-values` instead.
+- If you change only one or two of the three times, keep the lease longer than
+  the renew deadline, and that longer than 1.2 times the retry period, or the
+  sidecars do not start.
+- From 0.4.0 or older: read the notes of 0.5.0-rc.1 first.
+
 ## [0.5.0-rc.1] - 2026-11-30
 
 A pre-release: the platform's chart float skips versions with a `-`, so a new

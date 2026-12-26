@@ -89,6 +89,7 @@ spec:
             - --extra-create-metadata
             - --leader-election
             - --leader-election-namespace={{ .Release.Namespace }}
+            {{- include "ankra-cloud-csi.leaderElectionTimings" . | nindent 12 }}
             - --timeout={{ .Values.controller.sidecarTimeout }}
             - --retry-interval-max=5m
             {{- if .Values.capacity.enabled }}
@@ -123,6 +124,7 @@ spec:
             - --csi-address=/csi/csi.sock
             - --leader-election
             - --leader-election-namespace={{ .Release.Namespace }}
+            {{- include "ankra-cloud-csi.leaderElectionTimings" . | nindent 12 }}
             - --timeout={{ .Values.controller.sidecarTimeout }}
             - --worker-threads={{ .Values.controller.attacherWorkers }}
             # Every attach and detach updates its VolumeAttachment; the default 5 a second queues them behind each other.
@@ -144,6 +146,7 @@ spec:
             - --csi-address=/csi/csi.sock
             - --leader-election
             - --leader-election-namespace={{ .Release.Namespace }}
+            {{- include "ankra-cloud-csi.leaderElectionTimings" . | nindent 12 }}
             - --timeout={{ .Values.controller.sidecarTimeout }}
             - --handle-volume-inuse-error=false
           volumeMounts:
@@ -162,6 +165,7 @@ spec:
             - --csi-address=/csi/csi.sock
             - --leader-election
             - --leader-election-namespace={{ .Release.Namespace }}
+            {{- include "ankra-cloud-csi.leaderElectionTimings" . | nindent 12 }}
             - --timeout={{ .Values.controller.sidecarTimeout }}
             - --extra-create-metadata
           volumeMounts:

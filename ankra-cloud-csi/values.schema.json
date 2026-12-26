@@ -72,6 +72,14 @@
         },
         "operationTimeout": { "$ref": "#/definitions/duration" },
         "sidecarTimeout": { "$ref": "#/definitions/duration" },
+        "leaderElection": {
+          "type": "object",
+          "properties": {
+            "leaseDuration": { "$ref": "#/definitions/duration" },
+            "renewDeadline": { "$ref": "#/definitions/duration" },
+            "retryPeriod": { "$ref": "#/definitions/duration" }
+          }
+        },
         "apiRequestsPerMinute": { "type": "integer", "minimum": 0 },
         "attacherWorkers": { "type": "integer", "minimum": 1 },
         "resources": { "type": "object" },
