@@ -107,6 +107,18 @@ controller:
   operationTimeout: "5m"
   # @param controller.sidecarTimeout The sidecars' per-call timeout; above operationTimeout so the driver answers first.
   sidecarTimeout: "6m"
+  # How the controller sidecars hold their leader leases. A sidecar that cannot renew its lease for renewDeadline exits
+  # and starts again, so attach, detach, provisioning, resize and snapshots stop until it is back. The sidecars' own
+  # default is 10s, which a short stall of the Kubernetes API server or etcd passes.
+  leaderElection:
+    # @param controller.leaderElection.leaseDuration How long a standby or a restarted sidecar waits before it takes
+    # over a lease nobody renews. Must be longer than renewDeadline.
+    leaseDuration: "45s"
+    # @param controller.leaderElection.renewDeadline How long a sidecar keeps trying to renew its lease before it exits.
+    # Must be longer than 1.2 times retryPeriod.
+    renewDeadline: "30s"
+    # @param controller.leaderElection.retryPeriod The pause between two attempts.
+    retryPeriod: "5s"
   # @param controller.apiRequestsPerMinute The driver's budget of Ankra Cloud API requests a minute. 0 spends 80% of
   # the limit the API reports for the token (X-RateLimit-Limit), so the driver paces itself instead of meeting 429s.
   apiRequestsPerMinute: 0

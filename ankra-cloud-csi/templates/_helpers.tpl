@@ -68,3 +68,10 @@ replica runs, controller.spreadAcrossNodes is on and controller.affinity has no 
 {{- toYaml $affinity -}}
 {{- end -}}
 {{- end -}}
+
+{{/* How long a controller sidecar's leader lease lasts and how long it keeps trying to renew it. */}}
+{{- define "ankra-cloud-csi.leaderElectionTimings" -}}
+- --leader-election-lease-duration={{ .Values.controller.leaderElection.leaseDuration }}
+- --leader-election-renew-deadline={{ .Values.controller.leaderElection.renewDeadline }}
+- --leader-election-retry-period={{ .Values.controller.leaderElection.retryPeriod }}
+{{- end -}}

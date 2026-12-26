@@ -121,6 +121,61 @@ tests:
           path: spec.template.spec.containers[4].args
           content: --leader-election
 
+  - it: gives every controller sidecar a lease that outlives a short stall of the API server
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: --leader-election-lease-duration=45s
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: --leader-election-renew-deadline=30s
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: --leader-election-retry-period=5s
+      - contains:
+          path: spec.template.spec.containers[2].args
+          content: --leader-election-lease-duration=45s
+      - contains:
+          path: spec.template.spec.containers[2].args
+          content: --leader-election-renew-deadline=30s
+      - contains:
+          path: spec.template.spec.containers[2].args
+          content: --leader-election-retry-period=5s
+      - contains:
+          path: spec.template.spec.containers[3].args
+          content: --leader-election-lease-duration=45s
+      - contains:
+          path: spec.template.spec.containers[3].args
+          content: --leader-election-renew-deadline=30s
+      - contains:
+          path: spec.template.spec.containers[3].args
+          content: --leader-election-retry-period=5s
+      - contains:
+          path: spec.template.spec.containers[4].args
+          content: --leader-election-lease-duration=45s
+      - contains:
+          path: spec.template.spec.containers[4].args
+          content: --leader-election-renew-deadline=30s
+      - contains:
+          path: spec.template.spec.containers[4].args
+          content: --leader-election-retry-period=5s
+
+  - it: takes other lease timings
+    set:
+      controller.leaderElection.leaseDuration: 60s
+      controller.leaderElection.renewDeadline: 40s
+      controller.leaderElection.retryPeriod: 8s
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: --leader-election-lease-duration=60s
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: --leader-election-renew-deadline=40s
+      - contains:
+          path: spec.template.spec.containers[1].args
+          content: --leader-election-retry-period=8s
+
   - it: spreads two replicas across nodes and keeps the given node affinity
     set:
       controller.replicas: 2
