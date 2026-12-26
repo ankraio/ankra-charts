@@ -26,9 +26,16 @@ controller image tag it installs.
 
 ### Upgrading
 
-- Nothing to do for a release on the defaults. After a crash the next
-  controller waits up to 45 s for the old lease, before up to 15 s. A
-  `--leader-elect-*` duration in `extraArgs` still wins over these values.
+- With `helm upgrade --reuse-values`, Helm keeps the values of 0.1.2, which
+  have no `leaderElection`, and stops with `nil pointer evaluating
+  interface {}.leaseDuration`. Use `--reset-then-reuse-values` instead.
+- After a crash, an upgrade or a node drain the next controller waits about
+  45 s for the old lease, before about 15 s. Load balancers and new nodes wait
+  that long too.
+- A `--leader-elect-*` duration in `extraArgs` still wins over these values. If
+  you set only one or two of the three, check them against the new defaults:
+  the lease must be longer than the renew deadline, and that longer than 1.2
+  times the retry period, or the controller does not start.
 
 ## [0.1.2] - 2026-11-30
 

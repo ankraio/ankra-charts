@@ -74,6 +74,7 @@ uninitialized, control-plane and not-ready taints.
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | |
 | `replicas` | `1` | Two or more run as a leader-elected standby pair. |
+| `leaderElection.leaseDuration`, `.renewDeadline`, `.retryPeriod` | `45s`, `30s`, `5s` | The leader lease. The controller exits when it cannot renew it for `renewDeadline`, so a shorter stall of the API server costs nothing. After a restart the next one waits about `leaseDuration`. Keep the lease longer than the deadline, and the deadline longer than 1.2 times the retry period. |
 | `extraArgs` | `[]` | Additional flags for the controller manager. `--use-service-account-credentials` is refused. |
 | `logVerbosity` | `2` | klog verbosity. |
 | `resources` | see `values.yaml` | |
