@@ -14,6 +14,14 @@
     },
     "imagePullSecrets": { "type": "array" },
     "replicas": { "type": "integer", "minimum": 0 },
+    "leaderElection": {
+      "type": "object",
+      "properties": {
+        "leaseDuration": { "type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$" },
+        "renewDeadline": { "type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$" },
+        "retryPeriod": { "type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ms|s|m|h))+$" }
+      }
+    },
     "clusterName": { "type": "string", "minLength": 1 },
     "api": {
       "type": "object",

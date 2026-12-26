@@ -10,6 +10,33 @@ controller image tag it installs.
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-26
+
+### Fixed
+
+- A stall of the Kubernetes API server or etcd of 10 to 30 seconds no longer
+  restarts the controller. It holds its leader lease for 45 s and tries to
+  renew it for 30 s, instead of 15 s and 10 s.
+  Source: ankraio/ankra-cloud-ccm#14.
+
+### Added
+
+- `leaderElection.leaseDuration`, `leaderElection.renewDeadline` and
+  `leaderElection.retryPeriod` set those times.
+
+### Upgrading
+
+- With `helm upgrade --reuse-values`, Helm keeps the values of 0.1.2, which
+  have no `leaderElection`, and stops with `nil pointer evaluating
+  interface {}.leaseDuration`. Use `--reset-then-reuse-values` instead.
+- After a crash, an upgrade or a node drain the next controller waits about
+  45 s for the old lease, before about 15 s. Load balancers and new nodes wait
+  that long too.
+- A `--leader-elect-*` duration in `extraArgs` still wins over these values. If
+  you set only one or two of the three, check them against the new defaults:
+  the lease must be longer than the renew deadline, and that longer than 1.2
+  times the retry period, or the controller does not start.
+
 ## [0.1.2] - 2026-11-30
 
 ### Security

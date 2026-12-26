@@ -35,7 +35,7 @@ helm install ankra-cloud-ccm ankra/ankra-cloud-ccm -n kube-system \
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-ccm oci://share.ankra.cloud/charts/ankra-cloud-ccm --version 0.1.2 -n kube-system \
+helm install ankra-cloud-ccm oci://share.ankra.cloud/charts/ankra-cloud-ccm --version 0.1.3 -n kube-system \
   --set api.existingSecret=ankra-cloud-ccm
 ```
 
@@ -74,6 +74,7 @@ uninitialized, control-plane and not-ready taints.
 | `image.pullPolicy` | `IfNotPresent` | |
 | `imagePullSecrets` | `[]` | |
 | `replicas` | `1` | Two or more run as a leader-elected standby pair. |
+| `leaderElection.leaseDuration`, `.renewDeadline`, `.retryPeriod` | `45s`, `30s`, `5s` | The leader lease. The controller exits when it cannot renew it for `renewDeadline`, so a shorter stall of the API server costs nothing. After a restart the next one waits about `leaseDuration`. Keep the lease longer than the deadline, and the deadline longer than 1.2 times the retry period. |
 | `extraArgs` | `[]` | Additional flags for the controller manager. `--use-service-account-credentials` is refused. |
 | `logVerbosity` | `2` | klog verbosity. |
 | `resources` | see `values.yaml` | |

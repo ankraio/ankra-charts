@@ -53,6 +53,9 @@ spec:
             - --leader-elect=true
             - --leader-elect-resource-name=ankra-cloud-ccm
             - --leader-elect-resource-namespace={{ .Release.Namespace }}
+            - --leader-elect-lease-duration={{ .Values.leaderElection.leaseDuration }}
+            - --leader-elect-renew-deadline={{ .Values.leaderElection.renewDeadline }}
+            - --leader-elect-retry-period={{ .Values.leaderElection.retryPeriod }}
             - --configure-cloud-routes=false
             - --allocate-node-cidrs=false
             - --secure-port=10258
