@@ -29,12 +29,12 @@ helm install ankra-cloud-csi ankra/ankra-cloud-csi -n kube-system --set api.exis
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-csi oci://share.ankra.cloud/charts/ankra-cloud-csi --version 0.4.0 -n kube-system \
+helm install ankra-cloud-csi oci://share.ankra.cloud/charts/ankra-cloud-csi --version 0.5.0 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api
 ```
 
-`0.5.0-rc.3` is a pre-release with the current CSI sidecars (external-provisioner v6, external-resizer v2), which need
-Kubernetes 1.34 or newer. Install it only by its exact version (`--version 0.5.0-rc.3`) until it is released as 0.5.0.
+Chart 0.5.0 and newer need Kubernetes 1.34 or newer (external-provisioner v6, external-resizer v2). On an older cluster
+use `--version 0.4.0`.
 
 Or apply the rendered manifests (create the Secret above first):
 

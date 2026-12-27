@@ -10,6 +10,37 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
+The first release with the current CSI sidecars. It contains 0.5.0-rc.1 and
+0.5.0-rc.3 below, and driver v0.3.6.
+
+### Fixed
+
+- Driver v0.3.6: a new XFS volume mounts again on nodes with a Linux older than
+  6.13. The driver's `mkfs.xfs` had turned on a feature those kernels refuse.
+- Driver v0.3.6: a volume restored from a snapshot or cloned into a larger claim
+  gets the claim's size. The claim said 20 GiB while the filesystem kept the
+  source's 15 GiB.
+- Driver v0.3.6: an XFS volume restored from a snapshot or cloned mounts on the
+  node where its source is mounted.
+
+Source: ankraio/ankra-cloud-csi#27.
+
+### Upgrading
+
+- From 0.4.0 or older: needs Kubernetes 1.34 or newer. The controller and the
+  node DaemonSet roll once. Volumes stay mounted, and pods keep writing.
+- With `helm upgrade --reuse-values`, Helm keeps the old chart's values, which
+  have no `controller.leaderElection`, and stops with a `nil pointer` error. Use
+  `--reset-then-reuse-values` instead.
+- A volume that was restored too small grows the next time it is mounted on a
+  node: restart its pod.
+- An XFS volume that never mounted holds no data. Delete its claim and create it
+  again.
+- After an upgrade, a drain or a lost node, a new controller pod waits up to
+  about 45 s for the old leases. In this upgrade it waits up to 15 s, as before.
+
 ## [0.5.0-rc.3] - 2026-12-26
 
 A pre-release like 0.5.0-rc.1 below: install it by its exact version.

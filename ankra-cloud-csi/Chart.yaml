@@ -2,8 +2,8 @@ apiVersion: v2
 name: ankra-cloud-csi
 description: CSI driver csi.ankra.cloud for Ankra Cloud block storage (dynamic volumes per tier, snapshots, clones, online expansion).
 type: application
-version: 0.5.0-rc.3
-appVersion: "v0.3.5"
+version: 0.5.0
+appVersion: "v0.3.6"
 kubeVersion: ">=1.34.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 home: https://github.com/ankraio/ankra-cloud-csi
@@ -26,7 +26,7 @@ annotations:
   licenses: Apache-2.0
   artifacthub.io/license: Apache-2.0
   artifacthub.io/category: storage
-  artifacthub.io/prerelease: "true"
+  artifacthub.io/prerelease: "false"
   artifacthub.io/operator: "false"
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/maintainers: |
@@ -43,7 +43,7 @@ annotations:
     - url: https://artifacthub.io/packages/helm/ankra-charts/ankra-cloud-ccm
   artifacthub.io/images: |
     - name: ankra-cloud-csi
-      image: share.ankra.cloud/library/ankra-cloud-csi:v0.3.5
+      image: share.ankra.cloud/library/ankra-cloud-csi:v0.3.6
       platforms:
         - linux/amd64
         - linux/arm64
@@ -61,9 +61,15 @@ annotations:
       image: registry.k8s.io/sig-storage/livenessprobe:v2.20.1@sha256:d06ac4f9242654f278d9c8a4e343b0516542bfc614218d469959c6428765e97f
   artifacthub.io/changes: |
     - kind: fixed
+      description: "Driver v0.3.6: a new XFS volume mounts again on nodes with a Linux older than 6.13. An XFS volume that never mounted holds no data: delete its claim and create it again."
+    - kind: fixed
+      description: "Driver v0.3.6: a volume restored from a snapshot or cloned into a larger claim gets the claim's size. One restored before the upgrade grows the next time it is mounted on a node."
+    - kind: fixed
+      description: "Driver v0.3.6: an XFS volume restored from a snapshot or cloned mounts on the node where its source is mounted."
+    - kind: fixed
       description: "Driver v0.3.5: a volume the cloud still calls attached after Kubernetes detached it is detached and deleted, when nothing in the cluster uses it. Its delete was refused for good and its PersistentVolume stayed Released."
     - kind: fixed
-      description: "A stall of the Kubernetes API server or etcd of 10 to 30 seconds no longer restarts the four controller sidecars: they hold their leader leases for 45s and try to renew them for 30s (controller.leaderElection), instead of the sidecars' own 15s and 10s."
+      description: "A stall of the Kubernetes API server or etcd of 10 to 25 seconds no longer restarts the four controller sidecars: they hold their leader leases for 45s and try to renew them for 30s (controller.leaderElection), instead of the sidecars' own 15s and 10s."
     - kind: security
       description: "The six Kubernetes CSI sidecars move to their current releases, pinned by digest, clearing CVE-2025-68121 and CVE-2026-33186 (CRITICAL) in every earlier chart: csi-provisioner v5.2.0 to v6.4.1, csi-attacher v4.8.1 to v4.13.1, csi-resizer v1.13.2 to v2.3.1, csi-snapshotter v8.2.1 to v8.7.1, csi-node-driver-registrar v2.13.0 to v2.18.1, livenessprobe v2.15.0 to v2.20.1."
     - kind: changed
