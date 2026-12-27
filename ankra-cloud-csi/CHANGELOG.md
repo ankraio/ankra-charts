@@ -36,8 +36,9 @@ Source: ankraio/ankra-cloud-csi#27.
   `--reset-then-reuse-values` instead.
 - A volume that was restored too small grows the next time it is mounted on a
   node: restart its pod.
-- An XFS volume that never mounted holds no data. Delete its claim and create it
-  again.
+- An XFS volume that was created empty and never mounted holds no data. Delete
+  its claim and create it again. Keep one that was restored or cloned from a
+  volume in use: it holds the data of its source and mounts after the upgrade.
 - After an upgrade, a drain or a lost node, a new controller pod waits up to
   about 45 s for the old leases. In this upgrade it waits up to 15 s, as before.
 
