@@ -111,8 +111,9 @@ controller:
   # and starts again, so attach, detach, provisioning, resize and snapshots stop until it is back. The sidecars' own
   # default is 10s, which a short stall of the Kubernetes API server or etcd passes.
   leaderElection:
-    # @param controller.leaderElection.leaseDuration How long a standby or a restarted sidecar waits before it takes
-    # over a lease nobody renews. Must be longer than renewDeadline.
+    # @param controller.leaderElection.leaseDuration How long a standby or a new controller pod waits before it takes
+    # over a lease nobody renews. A sidecar that restarts in the same pod takes its lease back at once. Must be longer
+    # than renewDeadline.
     leaseDuration: "45s"
     # @param controller.leaderElection.renewDeadline How long a sidecar keeps trying to renew its lease before it exits.
     # Must be longer than 1.2 times retryPeriod.

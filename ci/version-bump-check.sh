@@ -52,6 +52,17 @@ chart_version() {
   yq -r '.version // ""' <<< "${chart_file}"
 }
 
+# is_higher <version> <than>: whether a version comes after another. sort -V
+# puts 0.5.0-rc.3 after 0.5.0, while in Semantic Versioning a pre-release comes
+# before its release; a tilde sorts before the end of the line, so the
+# dash that starts the pre-release is compared as one.
+is_higher() {
+  local tilde='~'
+  local version="${1/-/${tilde}}" than="${2/-/${tilde}}"
+  [[ "${version}" != "${than}" ]] \
+    && [[ "$(printf '%s\n%s\n' "${than}" "${version}" | sort -V | tail -n1)" == "${version}" ]]
+}
+
 # image_tag <commit> <image>: what decides the tag images/<image> is published
 # under.
 image_tag() {
@@ -91,8 +102,7 @@ while IFS= read -r chart; do
     echo "${chart}: new chart (not on main), version ${head_version}"
     continue
   fi
-  if [[ "${head_version}" != "${main_version}" ]] \
-    && [[ "$(printf '%s\n%s\n' "${main_version}" "${head_version}" | sort -V | tail -n1)" == "${head_version}" ]]; then
+  if is_higher "${head_version}" "${main_version}"; then
     echo "${chart}: ${main_version} -> ${head_version}"
     continue
   fi
