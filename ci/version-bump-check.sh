@@ -55,11 +55,10 @@ chart_version() {
 # is_higher <version> <than>: whether a version comes after another. sort -V
 # puts 0.5.0-rc.3 after 0.5.0, while in Semantic Versioning a pre-release comes
 # before its release; a tilde sorts before the end of the line, so the
-# pre-release's dash is compared as one.
+# dash that starts the pre-release is compared as one.
 is_higher() {
-  local version than
-  version="$(tr '-' '~' <<< "$1")"
-  than="$(tr '-' '~' <<< "$2")"
+  local tilde='~'
+  local version="${1/-/${tilde}}" than="${2/-/${tilde}}"
   [[ "${version}" != "${than}" ]] \
     && [[ "$(printf '%s\n%s\n' "${than}" "${version}" | sort -V | tail -n1)" == "${version}" ]]
 }
