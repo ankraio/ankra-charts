@@ -248,3 +248,12 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[5].image
           pattern: "^registry.k8s.io/sig-storage/livenessprobe:v2\\.[0-9.]+@sha256:[0-9a-f]{64}$"
+
+  - it: keeps the driver socket in memory, so the Cluster Autoscaler can remove the node the controller runs on
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[0]
+          value:
+            name: socket-dir
+            emptyDir:
+              medium: Memory

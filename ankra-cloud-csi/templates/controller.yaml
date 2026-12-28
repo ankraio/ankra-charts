@@ -194,6 +194,9 @@ spec:
           resources:
             {{- toYaml .Values.sidecars.livenessProbe.resources | nindent 12 }}
       volumes:
+        # In memory: the Cluster Autoscaler keeps every node with a pod on a disk-backed emptyDir out of scale-down, and
+        # this one holds only the driver's socket.
         - name: socket-dir
-          emptyDir: {}
+          emptyDir:
+            medium: Memory
         {{- with include "ankra-cloud-csi.caVolume" . | trim }}{{ . | nindent 8 }}{{- end }}

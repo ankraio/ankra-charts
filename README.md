@@ -67,7 +67,7 @@ helm install hermes ankra/hermes-agent --version 0.5.0 -n hermes --create-namesp
 
 # Ankra Cloud CSI - the API token from a Secret you manage.
 kubectl -n kube-system create secret generic ankra-cloud-csi-api --from-literal=token="$ANKRA_CLOUD_TOKEN"
-helm install ankra-cloud-csi ankra/ankra-cloud-csi --version 0.5.0 -n kube-system \
+helm install ankra-cloud-csi ankra/ankra-cloud-csi --version 0.5.1 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api
 
 # COSI controller and CRDs - once per cluster, before any COSI driver. Uninstall keeps the CRDs.
@@ -133,7 +133,7 @@ helm install hermes oci://ghcr.io/ankraio/ankra-charts/hermes-agent \
 
 # Ankra Cloud CSI (also at oci://share.ankra.cloud/charts/ankra-cloud-csi)
 helm install ankra-cloud-csi oci://ghcr.io/ankraio/ankra-charts/ankra-cloud-csi \
-  --version 0.5.0 -n kube-system \
+  --version 0.5.1 -n kube-system \
   --set api.existingSecret=ankra-cloud-csi-api
 
 # Gateway API CRDs (standard channel), kept on uninstall
