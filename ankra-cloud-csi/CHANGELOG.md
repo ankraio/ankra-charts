@@ -10,6 +10,15 @@ driver image tag it installs.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
+### Fixed
+
+- The controller's socket directory is an in-memory `emptyDir`. The Cluster
+  Autoscaler does not remove a node that runs a pod with a disk-backed
+  `emptyDir` (`skip-nodes-with-local-storage`), so an autoscaled node pool kept
+  the node the controller ran on. Driver unchanged (v0.3.6).
+
 ## [0.5.0] - 2026-12-27
 
 The first release with the current CSI sidecars. It contains 0.5.0-rc.1 and
