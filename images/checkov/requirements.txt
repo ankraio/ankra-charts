@@ -5,8 +5,9 @@
 # urllib3 2.2.2: CVE-2025-66418, CVE-2025-66471, CVE-2026-21441,
 # CVE-2026-44431, CVE-2026-97687, CVE-2026-97689 (fixed in 2.8.0). checkov
 # requires urllib3>=1.26.20 and requests<3, which 2.8.0 satisfies.
-urllib3==2.8.0 \
-    --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3
+urllib3==2.8.1 \
+    --hash=sha256:12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435 \
+    --hash=sha256:e7d3300530d62cdca7358781619e2d9ec169098e948ec0a2c5bef45b652f6b95
 # setuptools 78.1.1 vendors jaraco.context 5.3.0 (CVE-2026-23949) and wheel
 # 0.45.1 (CVE-2026-24049); 80.10.2 vendors jaraco.context 6.1.0 and wheel
 # 0.46.3, and it still ships pkg_resources, which semantic_version falls back
