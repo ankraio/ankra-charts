@@ -35,7 +35,7 @@ helm install ankra-cloud-ccm ankra/ankra-cloud-ccm -n kube-system \
 The chart is also published as an OCI artifact:
 
 ```bash
-helm install ankra-cloud-ccm oci://share.ankra.cloud/charts/ankra-cloud-ccm --version 0.1.3 -n kube-system \
+helm install ankra-cloud-ccm oci://share.ankra.cloud/charts/ankra-cloud-ccm --version 0.1.4 -n kube-system \
   --set api.existingSecret=ankra-cloud-ccm
 ```
 
@@ -55,6 +55,18 @@ uninitialized, control-plane and not-ready taints.
 | InstancesV2 | Maps a node to a server by providerID `ankracloud://<zone>/<server-id>`, or by hostname (`list_servers?hostname=`) while the providerID is empty. |
 | LoadBalancer | One Ankra load balancer per Service of type LoadBalancer, or the Service's members on a combined edge. |
 | Routes, Zones, Clusters, Instances | Not implemented. The CNI routes pod traffic; InstancesV2 reports zone and region. |
+
+## Client addresses on dedicated TCP load balancers
+
+Version 0.1.4 installs controller v0.1.4. Services use plain TCP by default.
+For a dedicated TCP backend that accepts PROXY v2, use the Service annotation
+`load-balancer.ankra.cloud/proxy-protocol: "v2"` with `externalTrafficPolicy: Local`.
+The cloud API must support `tcp_proxy_v2`. Restrict the receiver to the balancer's
+verified private addresses before trusting any forwarded client address.
+Use TCP health checks or disable them. Changing the protocol requires a new Service.
+
+An IPv6 balancer with two VMs now reports both addresses in Service status.
+Check both before publishing DNS records.
 
 ## Values
 
