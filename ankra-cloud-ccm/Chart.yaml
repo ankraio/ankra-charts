@@ -2,8 +2,8 @@ apiVersion: v2
 name: ankra-cloud-ccm
 description: Kubernetes cloud controller manager for Ankra Cloud (node initialisation and Services of type LoadBalancer).
 type: application
-version: 0.1.3
-appVersion: "v0.1.1"
+version: 0.1.4
+appVersion: "v0.1.4"
 kubeVersion: ">=1.29.0-0"
 icon: https://ankra.io/images/apple-touch-icon.png
 home: https://github.com/ankraio/ankra-cloud-ccm
@@ -26,7 +26,7 @@ annotations:
   artifacthub.io/category: networking
   artifacthub.io/prerelease: "false"
   artifacthub.io/operator: "false"
-  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/maintainers: |
     - name: Ankra AB
       email: admin@ankra.io
@@ -41,10 +41,14 @@ annotations:
     - url: https://artifacthub.io/packages/helm/ankra-charts/ankra-cloud-csi
   artifacthub.io/images: |
     - name: ankra-cloud-ccm
-      image: share.ankra.cloud/library/ankra-cloud-ccm:v0.1.1
+      image: share.ankra.cloud/library/ankra-cloud-ccm:v0.1.4
       platforms:
         - linux/amd64
         - linux/arm64
   artifacthub.io/changes: |
+    - kind: added
+      description: "Dedicated TCP load balancers can forward the client address with PROXY v2 when explicitly requested. Existing Services keep plain TCP."
     - kind: fixed
-      description: "A stall of the Kubernetes API server or etcd of 10 to 30 seconds no longer restarts the controller: it holds its leader lease for 45s and tries to renew it for 30s (leaderElection), instead of 15s and 10s."
+      description: "Service status lists both IPv6 addresses of a highly available load balancer."
+    - kind: security
+      description: "The controller includes OpenTelemetry security fixes."

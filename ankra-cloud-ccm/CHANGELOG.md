@@ -10,6 +10,22 @@ controller image tag it installs.
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-29
+
+### Added
+
+- Controller v0.1.4 supports opt-in PROXY v2 forwarding on dedicated TCP
+  load balancers. Existing Services keep plain TCP.
+
+### Fixed
+
+- A two-VM balancer reports both IPv6 addresses in Service status.
+
+### Security
+
+- The controller includes OpenTelemetry security fixes for GO-2026-6975,
+  GO-2026-6974 and GO-2026-6505.
+
 ## [0.1.3] - 2026-12-26
 
 ### Fixed
