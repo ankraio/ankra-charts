@@ -272,13 +272,26 @@ ghcr_latest_tag() {
         | tail -n1
 }
 
+# The digest of a Docker Hub image as Google's public pull-through cache of
+# Docker Hub serves it. Docker Hub refuses anonymous reads (429) once the CI
+# node's address, which every job on that node shares, has used up its limit.
+# The chart still pulls from docker.io, so a digest Docker Hub never had fails
+# the pull. When a tag was pushed again the mirror can be behind, and the digest
+# is then the tag's earlier image.
+docker_hub_mirror_digest() {
+    local image=$1
+    [[ "${image}" == docker.io/*/* ]] || return 1
+    log "docker.io did not answer for ${image}; reading the digest from mirror.gcr.io"
+    crane digest "mirror.gcr.io/${image#docker.io/}"
+}
+
 # Resolve an image's (multi-arch index) digest via `crane`. Fails the sync
 # when it cannot: the chart's digest overrides its tag at render time, so a
 # sync that bumped the tag and kept the old digest would claim vN and run vN-1.
 image_digest() {
     local image=$1 digest
     require_tool crane
-    digest=$(crane digest "${image}") \
+    digest=$(crane digest "${image}" || docker_hub_mirror_digest "${image}") \
         || die "could not resolve the digest of ${image}; not syncing a chart whose pinned digest would stay on the previous release"
     [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] \
         || die "crane returned '${digest}' for ${image}, not a sha256 digest"
