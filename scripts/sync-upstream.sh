@@ -275,8 +275,9 @@ ghcr_latest_tag() {
 # The digest of a Docker Hub image as Google's public pull-through cache of
 # Docker Hub serves it. Docker Hub refuses anonymous reads (429) once the CI
 # node's address, which every job on that node shares, has used up its limit.
-# A digest names its content, so a wrong answer cannot run another image: the
-# pull from docker.io by that digest fails.
+# The chart still pulls from docker.io, so a digest Docker Hub never had fails
+# the pull. When a tag was pushed again the mirror can be behind, and the digest
+# is then the tag's earlier image.
 docker_hub_mirror_digest() {
     local image=$1
     [[ "${image}" == docker.io/*/* ]] || return 1
