@@ -66,7 +66,7 @@ images:
     # -- Image digest (sha256:...). When set, takes precedence over `tag` and
     # yields `registry/repository@sha256:...`. Recommended for production /
     # air-gapped use.
-    digest: "sha256:0550508c64096793e692189dcd7b05842f189d6ad179026359ce0a7409689582"
+    digest: "sha256:5d7cd264e2ef6e67491391df52de20cb9b72eb5a3325d14053d6696151738e13"
     # -- `IfNotPresent`, `Always`, or `Never`.
     pullPolicy: IfNotPresent
 
